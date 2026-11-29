@@ -3,8 +3,9 @@ import type { WatchObject } from "./watch-object";
 
 /**
  * The bindings Watches expects. Names are conventions; see examples/security/wrangler.jsonc.
- * Optional bindings switch features on: without `AI` there are no model steps, without
- * `BROWSER` no rendered pages, without `VECTORS` no semantic deduplication.
+ * Optional bindings switch features on: without `AI` there are no model steps and no search
+ * sources, without `BROWSER` no rendered pages or browser sources, without `VECTORS` no semantic
+ * deduplication.
  */
 export interface WatchesEnv {
   /** Configuration, relationships, run and delivery records. */
@@ -35,9 +36,19 @@ export interface WatchesEnv {
   readonly WATCHES_AI_GATEWAY?: string;
 }
 
-/** The part of the Browser Run binding Watches uses. */
+/**
+ * The part of the Browser Run binding Watches uses: Quick Actions for rendering and AI extraction,
+ * and `script` for a Puppeteer function that runs in Cloudflare's browser, not in this Worker.
+ * Both answer with a Response, whose JSON body is `{ success, result }` or `{ success: false, errors }`.
+ */
 export interface BrowserBinding {
-  quickAction(action: "content", options: { url: string }): Promise<Response | string>;
+  quickAction(action: "content" | "json", options: Record<string, unknown>): Promise<Response>;
+  script(code: string, options?: { library?: "puppeteer" | "playwright"; timeout?: number }): Promise<Response>;
+}
+
+/** The Web Search API, reached through the AI binding (workerd 1.20260924.1 or later). */
+export interface WebSearchBinding {
+  websearch(request: { gatewayId: string; query: string; limit?: number; provider?: string }): Promise<Response>;
 }
 
 /** Reads a binding or secret the library does not know by name: destinations and `{ secret }` references. */

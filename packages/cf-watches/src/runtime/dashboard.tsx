@@ -149,6 +149,8 @@ const HEADINGS: Record<string, string> = {
 };
 
 function describeSource(type: string, config: Record<string, unknown>): string {
+  if (type === "search") return `“${String(config.query)}”${config.provider ? ` on ${String(config.provider)}` : ""}`;
+  if (type === "browser" && !config.url) return "browser script";
   return String(config.url ?? config.inbox ?? config.name ?? type);
 }
 

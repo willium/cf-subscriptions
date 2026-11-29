@@ -1,7 +1,7 @@
 import type { MatchConfig, Observation, QueueMessage } from "../core/types";
 import { evaluate, nowIso, sha256, stableId } from "../core/util";
 import type { WatchesEnv } from "./env";
-import { EMAIL, FEED_ENTRY, htmlToText, parseEmail, stripTags } from "./parse";
+import { EMAIL, FEED_ENTRY, htmlToText, parseEmail, SEARCH_RESULT, stripTags } from "./parse";
 import { envelope, type ObservationRow } from "./store";
 
 /** Larger bodies are cut. A watch reads text, and a megabyte of it is already more than a model takes. */
@@ -69,6 +69,10 @@ export async function hydrate(env: WatchesEnv, row: ObservationRow): Promise<Obs
     const entry = JSON.parse(raw) as { title?: string; summary?: string; content?: string; author?: string };
     const body = stripTags(entry.content ?? entry.summary);
     return { ...base, data: entry, text: [entry.title, entry.author ? `By ${entry.author}` : "", body].filter(Boolean).join("\n") };
+  }
+  if (type === SEARCH_RESULT) {
+    const result = JSON.parse(raw) as { title?: string; description?: string; url: string };
+    return { ...base, data: result, text: [result.title, result.description, result.url].filter(Boolean).join("\n") };
   }
   if (type === EMAIL) {
     const email = await parseEmail(raw);

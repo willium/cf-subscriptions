@@ -119,7 +119,7 @@ export const Where = {
 // ---------------------------------------------------------------------------------------------
 
 const OPS = new Set(["deduplicate", "extract", "filter", "decide", "generate", "map", "changed", "count"]);
-const SOURCE_TYPES = new Set(["web", "rss", "api", "email", "webhook", "custom"]);
+const SOURCE_TYPES = new Set(["web", "rss", "api", "search", "browser", "email", "webhook", "custom"]);
 
 export function validatePlan(input: unknown): Plan {
   const fail = (message: string): never => {
@@ -140,6 +140,13 @@ export function validatePlan(input: unknown): Plan {
     if (type === "web" || type === "rss" || type === "api") {
       if (typeof url !== "string") fail(`sources[${i}] needs a url`);
       assertPublicUrl(url as string);
+    }
+    if (type === "search" && (typeof decl.spec.config.query !== "string" || !decl.spec.config.query.trim())) fail(`sources[${i}] needs a query`);
+    if (type === "browser") {
+      const { extract, script } = decl.spec.config as { extract?: unknown; script?: unknown };
+      if (typeof url === "string") assertPublicUrl(url);
+      if (!extract === (typeof script !== "string")) fail(`sources[${i}] needs either extract or script`);
+      if (extract && typeof url !== "string") fail(`sources[${i}] needs a url to extract from`);
     }
     if (decl.everyMs !== undefined && !(Number.isFinite(decl.everyMs) && decl.everyMs >= 5_000)) {
       fail(`sources[${i}] cannot be checked more often than every 5 seconds`);

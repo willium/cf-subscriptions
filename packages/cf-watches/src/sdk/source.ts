@@ -1,4 +1,4 @@
-import { Duration, Effect, Schedule, Stream } from "effect";
+import { Duration, Effect, Schedule, Schema, Stream } from "effect";
 import type { MatchConfig, Observation, SourceDecl, SourceSpec } from "../core/types";
 import { durationMs } from "../core/util";
 import { WatchRuntime } from "./runtime";
@@ -56,6 +56,64 @@ export type ApiOptions = Polled & {
   readonly match?: Pick<MatchConfig, "contains" | "where">;
 };
 
+export type SearchOptions = ({ readonly query: string; readonly queries?: never } | { readonly queries: ReadonlyArray<string>; readonly query?: never }) &
+  Polled & {
+    /** Who answers the query, through Cloudflare's Web Search API. Default `ceramic`. */
+    readonly provider?: "ceramic" | "exa" | "linkup";
+    /** Results per check, 1 to 10. The API does not paginate. Default 10. */
+    readonly limit?: number;
+    /** AI Gateway the search is billed and logged through. Defaults to `WATCHES_AI_GATEWAY`, then `default`. */
+    readonly gateway?: string;
+    /** How many of the first results to emit when the query is first run. Default 0: only results that appear later. */
+    readonly backfill?: number;
+    readonly match?: Pick<MatchConfig, "contains" | "where">;
+  };
+
+/**
+ * What a browser script is given. `page` and `browser` are Puppeteer's, in Cloudflare's browser.
+ * `page` is typed loosely here so this package does not depend on Puppeteer; annotate it with
+ * `import type { Page } from "@cloudflare/puppeteer"` if you want the full types.
+ */
+export interface BrowserScriptContext {
+  readonly page: any;
+  readonly browser: any;
+  /** The source's `url`, if it declared one. */
+  readonly url: string | null;
+  /** The Worker secrets the source named in `secrets`, read when the script runs. */
+  readonly secrets: Readonly<Record<string, string>>;
+}
+
+/**
+ * Runs in Browser Run, not in your Worker, so it cannot use anything from the module it is
+ * written in: no imports, no variables from outside the function. Only its source text is sent.
+ */
+export type BrowserScript = (context: BrowserScriptContext) => Promise<unknown>;
+
+export type BrowserOptions = Polled & {
+  /** The page to read. Required with `extract`; with `script`, passed to the script as `url`. */
+  readonly url?: string;
+  /** Read the page with a Quick Action: a prompt, a schema, or both. Browser Run's model fills it in. */
+  readonly extract?: { readonly prompt?: string; readonly schema?: Schema.Top | Record<string, unknown> };
+  /** Drive the page with Puppeteer and return JSON. A function, or its source as a string. */
+  readonly script?: BrowserScript | string;
+  /** Names of Worker secrets the script needs, such as a password. Never stored in the plan. */
+  readonly secrets?: ReadonlyArray<string>;
+  /** Path to an array in what comes back. Each element becomes an item, as with `Source.api`. */
+  readonly items?: string;
+  /** Path, within an item, to what identifies it. */
+  readonly key?: string;
+  /**
+   * Paths whose values decide whether an item (or the whole result) changed. Everything else is
+   * carried along but ignored, which matters when a model's wording drifts between reads.
+   */
+  readonly compare?: ReadonlyArray<string>;
+  /** How many existing items to emit when the source is first seen. Default 0. */
+  readonly backfill?: number;
+  /** Longest a script may run, up to two minutes. Default one minute. */
+  readonly timeout?: string | number;
+  readonly match?: Pick<MatchConfig, "contains" | "where">;
+};
+
 export interface EmailOptions {
   /** The address mail is routed to. */
   readonly inbox: string;
@@ -79,10 +137,10 @@ export interface CustomOptions {
 const DEFAULT_INTERVAL_MS = 5 * 60_000;
 const MIN_INTERVAL_MS = 5_000;
 
-function interval(options: Polled): number {
-  let ms = DEFAULT_INTERVAL_MS;
+function interval(options: Polled, fallback = DEFAULT_INTERVAL_MS): number {
+  let ms = fallback;
   if (options.every !== undefined) ms = durationMs(options.every);
-  else if (options.schedule) ms = firstDelay(options.schedule) ?? DEFAULT_INTERVAL_MS;
+  else if (options.schedule) ms = firstDelay(options.schedule) ?? fallback;
   return Math.max(MIN_INTERVAL_MS, ms);
 }
 
@@ -96,6 +154,30 @@ function firstDelay(schedule: Schedule.Schedule<unknown>): number | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** A search costs a provider's list price, so it is checked hourly unless asked otherwise. */
+const DEFAULT_SEARCH_INTERVAL_MS = 60 * 60_000;
+/** A browser session is the most expensive way to look at anything. */
+const DEFAULT_BROWSER_INTERVAL_MS = 30 * 60_000;
+
+/**
+ * A function's source as an expression `script()` can call. Method shorthand (`async run({ page }) {}`)
+ * is not an expression on its own, so it is turned into a function expression.
+ */
+export function functionSource(script: BrowserScript | string): string {
+  const source = (typeof script === "string" ? script : script.toString()).trim();
+  if (/^(async\s+)?(function\b|\(|[A-Za-z_$][\w$]*\s*=>)/.test(source)) return source;
+  const method = /^(async\s+)?[A-Za-z_$][\w$]*\s*\(/.exec(source);
+  if (method) return `${method[1] ? "async " : ""}function ${source.slice(method[0].length - 1)}`;
+  throw new Error("A browser script must be a function, or the source text of one");
+}
+
+function jsonSchemaOf(schema: Schema.Top | Record<string, unknown>): Record<string, unknown> {
+  if (!("~effect/Schema/Schema" in schema)) return schema as Record<string, unknown>;
+  const document = Schema.toJsonSchemaDocument(schema as Schema.Top);
+  const definitions = document.definitions as Record<string, unknown>;
+  return { ...(document.schema as Record<string, unknown>), ...(Object.keys(definitions).length ? { $defs: definitions } : {}) };
 }
 
 function urlsOf(options: OneOrMany): ReadonlyArray<string> {
@@ -136,6 +218,16 @@ export interface FeedEntry {
   readonly author?: string;
   readonly summary?: string;
   readonly content?: string;
+}
+/** One result of a search source. Optional fields are present when the provider returns them. */
+export interface SearchResult {
+  readonly url: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly lastModifiedDate?: string;
+  /** The query that found it, and where it ranked when it first appeared. */
+  readonly query: string;
+  readonly rank: number;
 }
 export interface Email {
   readonly from: string;
@@ -186,6 +278,57 @@ export const Source = {
       },
     ]),
 
+  /**
+   * A query put to the web on a schedule, through Cloudflare's Web Search API. An observation is
+   * a result that was not there before: a search becomes a watch on what the web says next.
+   */
+  search: (options: SearchOptions): SourceStream<SearchResult> =>
+    stream(
+      (options.queries ?? [options.query]).map((query) => ({
+        spec: spec("search", {
+          query: query.trim(),
+          provider: options.provider,
+          limit: options.limit === undefined ? undefined : Math.min(10, Math.max(1, Math.floor(options.limit))),
+          gateway: options.gateway,
+        }),
+        match: options.match,
+        everyMs: interval(options, DEFAULT_SEARCH_INTERVAL_MS),
+        backfill: options.backfill,
+      })),
+    ),
+
+  /**
+   * Something with no API and no feed, read through Browser Run. With `extract`, a Quick Action
+   * reads the page into JSON; with `script`, a Puppeteer function logs in, clicks through and
+   * returns JSON. Either way the result is treated like an API response: items by `key`, or one
+   * document. An observation is a new item or a change.
+   */
+  browser: <T = unknown>(options: BrowserOptions): SourceStream<T> => {
+    if (!options.extract === !options.script) throw new Error("Source.browser needs either extract or script");
+    if (options.extract && !options.url) throw new Error("Source.browser with extract needs a url");
+    if (options.extract && !options.extract.prompt && !options.extract.schema) throw new Error("extract needs a prompt, a schema, or both");
+    return stream([
+      {
+        spec: spec("browser", {
+          url: options.url === undefined ? undefined : canonicalUrl(options.url),
+          extract: options.extract && {
+            ...(options.extract.prompt ? { prompt: options.extract.prompt } : {}),
+            ...(options.extract.schema ? { schema: jsonSchemaOf(options.extract.schema) } : {}),
+          },
+          script: options.script === undefined ? undefined : functionSource(options.script),
+          secrets: options.secrets?.length ? [...options.secrets].sort() : undefined,
+          items: options.items,
+          key: options.key,
+          compare: options.compare?.length ? [...options.compare] : undefined,
+          timeoutMs: options.timeout === undefined ? undefined : Math.min(120_000, durationMs(options.timeout)),
+        }),
+        match: options.match,
+        everyMs: interval(options, DEFAULT_BROWSER_INTERVAL_MS),
+        backfill: options.backfill,
+      },
+    ]);
+  },
+
   /** Mail delivered to an address by Email Routing. An observation is a message. */
   email: (options: EmailOptions): SourceStream<Email> =>
     stream([{ spec: spec("email", { inbox: options.inbox.toLowerCase() }), match: options.match }]),
@@ -205,6 +348,6 @@ export const Source = {
 
 export function declarations(source: unknown): ReadonlyArray<SourceDecl> {
   const decls = (source as Partial<SourceStream>)[Declared];
-  if (!decls) throw new Error("Expected a source created with Source.web, Source.rss, Source.email and so on");
+  if (!decls) throw new Error("Expected a source created with Source.web, Source.search, Source.email and so on");
   return decls;
 }

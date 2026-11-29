@@ -8,7 +8,16 @@
  */
 export { Watch, type WatchDefinition, type WatchOptions, type WatchTemplate } from "./sdk/watch";
 export { Operator, Plan, type PlanStep, Where } from "./sdk/plan";
-export { type Email, type FeedEntry, type Page, Source, type SourceStream } from "./sdk/source";
+export {
+  type BrowserScript,
+  type BrowserScriptContext,
+  type Email,
+  type FeedEntry,
+  type Page,
+  type SearchResult,
+  Source,
+  type SourceStream,
+} from "./sdk/source";
 export { Destination } from "./sdk/destination";
 export { Clairic, Clef, Decide, Extract, Llm } from "./sdk/models";
 export { type ClientConfig, Watches, WatchesClient, WatchesError } from "./sdk/client";
