@@ -1,79 +1,499 @@
 # Watches
 
-**A product sketch for Cloudflare:** tell software when something relevant changes.
+A working prototype for a Cloudflare product discussion: subscribe software and agents to relevant changes in the outside world.
 
-A watch reads sources, filters observations, and sends matching events to an agent, Workflow, Queue, or HTTP endpoint.
-The watch continues when no client is connected.
+A watch reads sources, filters observations, and sends matching events to destinations.
+It keeps running without a connected client, agent, or waiting process.
 
-```text
-Sources → Observations → Watch steps → Events → Destinations
+```
+Sources → Observations → Watches → Events → Destinations
 ```
 
-This repo makes the proposal concrete enough to discuss its API, behavior, and product boundaries.
-It is a prototype, with no live deployment validation.
+An agent should spend nothing on reasoning while there is nothing to reason about, and start working as soon as there is.
 
-## The problem
+## Reading paths
 
-An application that needs to react to external changes must usually assemble several parts:
+| Topic | Where to look |
+|---|---|
+| Cloudflare fit and product boundaries | [Why this belongs in Cloudflare](#why-this-belongs-in-cloudflare) |
+| Code, plans, and templates | [A watch in code](#a-watch-in-code) and [a watch as data](#a-watch-as-data) |
+| Browser and search acquisition | [Watching what has no API](#watching-what-has-no-api) |
+| Security investigation | [Security example](examples/security/README.md) |
+| Corroborated news and action | [Prediction market example](examples/prediction-market/README.md) |
+| Pages and authenticated portals | [No-API example](examples/no-api/README.md) |
+| Runtime ownership and code map | [Architecture](docs/architecture.md) |
+| Site access, pricing, and buyers | [Business model](docs/business-model.md) |
+| Detailed API examples and configuration | [Library reference](packages/cf-watches/README.md) |
 
-- Poll a source or receive a webhook.
-- Track what it has already seen.
-- Decide whether a change matters.
-- Deliver work and retry failures.
-- Explain why it acted or ignored an observation.
+The library, `cf-watches`, runs the prototype in one Worker.
+The [component map](#how-it-runs-on-cloudflare) shows how it uses Cloudflare products.
 
-Watches puts those parts behind one subscription. An agent can wait for relevant work instead of repeatedly checking sources.
+**Scope:** one account and one API token. Live deployment remains unverified.
+Managed-service capabilities are proposals; see [verification status](#what-is-and-is-not-verified).
 
-## Example uses
+## Why this belongs in Cloudflare
 
-| Example | User intent | What it demonstrates |
+### A repeated application pattern
+
+A page poller needs more than a scheduled fetch and comparison:
+
+- A cursor and a record of previously seen items.
+- Conditional requests and `Retry-After` handling.
+- Recovery if execution stops between detection and handoff.
+- Signed delivery, retries, and stable event IDs.
+- A record of why a change did or did not produce an event.
+
+Watches packages this pattern alongside [Queues](https://developers.cloudflare.com/queues/), [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/), and [Workflows](https://developers.cloudflare.com/workflows/).
+
+### A trigger for agents
+
+| Stage | Responsibility |
+|---|---|
+| Source acquisition | Check for new observations without starting an agent |
+| Deterministic filters | Discard observations that fail explicit rules |
+| Clef and Clairic | Make decisions and extract typed fields |
+| Agent | Investigate or act on the emitted event |
+
+Watches could sit beside the [Agents SDK](https://developers.cloudflare.com/agents/) and [Workflows](https://developers.cloudflare.com/workflows/).
+The event includes what happened and the observations behind it.
+See [the durable agent handoff](#waking-a-durable-agent).
+
+### Existing platform components
+
+- Durable Objects hold source and watch state.
+- Queues, D1, and R2 support processing, recovery, and history.
+- Workers AI provides extraction and decision steps.
+- Vectorize, Browser Run, and Workflows support optional capabilities.
+
+The runtime uses Cloudflare services. External sources and destinations remain outside that boundary.
+
+### What a managed service could add
+
+| Capability | Prototype | Managed-service possibility |
 |---|---|---|
-| [Security](examples/security/README.md) | “Investigate vulnerabilities that affect our dependencies.” | Several sources, typed extraction, customer context, and an agent handoff |
-| [Pages without APIs](examples/no-api/README.md) | “Tell me when prices or supplier orders change.” | Search, browser extraction, authenticated pages, and stable change detection |
-| [Corroborated news](examples/prediction-market/README.md) | “Act after independent reports agree.” | Evidence across observations, time windows, and a separate action policy |
+| Source sharing | Watches in one deployment share a source | Accounts watching one public feed share acquisition |
+| Platform events | Generic acquisition and push sources | Native sources from R2 notifications, audit logs, or Radar |
+| Access control | Deployment owner configures sources | Site owners define access terms for watchers |
 
-## Why Cloudflare?
+Potential native inputs: [R2 event notifications](https://developers.cloudflare.com/r2/buckets/event-notifications/), [account audit logs](https://developers.cloudflare.com/fundamentals/account/account-security/audit-logs/), and [Radar](https://developers.cloudflare.com/radar/).
 
-| Product connection | Value |
+### Site-approved acquisition
+
+Cloudflare operates [Bot Management](https://developers.cloudflare.com/bots/get-started/bot-management/), [challenges](https://developers.cloudflare.com/cloudflare-challenges/), and [Turnstile](https://developers.cloudflare.com/turnstile/).
+A managed watcher could give site owners an identified client and explicit control over access.
+
+| Proposed property | Mechanism | What remains to establish |
+|---|---|---|
+| Identified client | [Web Bot Auth](https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/), [BotBase](https://developers.cloudflare.com/bots/botbase/), and [verified bot](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/) registration | Registration and per-user attribution for an intermediary |
+| Controlled acquisition | Crawl directives, `robots.txt`, and per-site rate limits | Managed policy enforcement; the prototype already uses conditional requests and backoff |
+| Lower origin load | Shared fetches, [cache](https://developers.cloudflare.com/cache/), or [purge](https://developers.cloudflare.com/cache/how-to/purge-cache/) signals | Correctness and site consent for change notifications |
+| Paid access | [Monetization Gateway](https://developers.cloudflare.com/monetization-gateway/) and [x402](https://developers.cloudflare.com/agents/tools/payments/x402/) | Commercial terms and subscriber billing for shared fetches |
+
+The original proposal also considers [Pay Per Crawl](https://developers.cloudflare.com/ai-crawl-control/features/pay-per-crawl/what-is-pay-per-crawl/) and forwarded end-user identity.
+Their suitability and current availability need validation. Identification alone does not grant access.
+
+The proposed service would acquire content under terms the site accepts. Shared acquisition should reduce origin load and make access accountable.
+
+The same position is what could pay for it. [Paying for speed](docs/business-model.md) covers how: site owners price how often they can be watched, customers pay for reserved capacity and placement, and who would buy it.
+
+### Product boundaries
+
+- Sources are generic: pages, feeds, APIs, search, browsers, email, and webhooks.
+- External connectors push anything the runtime cannot acquire itself.
+- The prototype does not wrap services such as X, Gmail, or Slack.
+- Effect is the code interface. Any HTTP client can create a JSON plan.
+- Watches owns detection and delivery. The receiving agent or application owns subsequent actions.
+
+What a first-class version would need that this one does not have is listed under [Not built](#what-is-and-is-not-verified): multi-tenancy, quotas and adaptive polling.
+
+## The whole Worker
+
+```ts
+import { Watches } from "cf-watches/worker";
+import security from "./watches/security";
+
+export default Watches.worker({ watches: [security] });
+export { ReplayWorkflow, SourceObject, WatchObject } from "cf-watches/worker";
+```
+
+| Worker handler | Responsibility |
 |---|---|
-| Workers and Durable Objects | Run acquisition and keep source cursors and watch state |
-| Queues, D1, and R2 | Recover interrupted work and retain observations, events, and traces |
-| Workers AI and Vectorize | Extract fields, filter reports, and identify duplicate evidence |
-| Browser Run and Web Search | Read sources that do not provide a usable feed or API |
-| Agents and Workflows | Start durable work when a watch emits an event |
+| `fetch` | Management API, dashboard, and webhook ingestion |
+| `queue` | Observation processing and delivery retries |
+| `email` | Email ingestion |
+| `scheduled` | Registration, repair, and maintenance |
 
-The prototype shares a source between watches in one deployment.
-A managed service could share public acquisition across accounts and give site owners control over access.
-Cross-account sharing and site controls are proposals.
+## A watch in code
 
-## Product boundaries
+A watch is an [Effect](https://effect.website) `Stream` from sources to whatever it emits. Sources are real streams, steps are ordinary stream operators, and model steps are functions you pass to `Stream.mapEffect` and `Stream.filterEffect`.
 
-| Watches owns | The consumer owns |
+```ts
+export default Watch.define("software-security", {
+  stream: Stream.mergeAll([
+    Source.api({ url: "https://api.github.com/advisories?ecosystem=npm", items: "", key: "ghsa_id", every: "10 minutes" }),
+    Source.rss({ urls: ["https://seclists.org/rss/oss-sec.rss"], every: "5 minutes" }),
+    Source.web({ url: "https://openssl-library.org/news/vulnerabilities/index.html", match: { selector: "main" } }),
+    Source.email({ inbox: "security@example.com", match: { from: ["oss-security@lists.openwall.com"] } }),
+    Source.webhook({ name: "github", verify: { scheme: "github", secret: "GITHUB_WEBHOOK_SECRET" } }),
+  ], { concurrency: "unbounded" }).pipe(
+    Watch.persist({ retention: "30 days" }),
+    Watch.deduplicate({ semantic: true }),                              // Vectorize
+    Stream.mapEffect(Clairic.extract(Vulnerability)),                   // Workers AI: typed extraction
+    Stream.filterEffect(Watch.step("affects-us", affectsOurDependencies)), // your own code
+    Stream.filterEffect(Clef.matches("Is this credible and worth investigating now?")), // Workers AI: a decision
+  ),
+
+  destinations: [
+    Destination.agent({ binding: "SecurityAgent", name: "security-agent", prompt: "Investigate our exposure. Do not merge or deploy." }),
+  ],
+});
+```
+
+The full version is in [`examples/security`](examples/security/src/watches/security.ts).
+
+## A watch as data
+
+Applications that create watches for their users cannot deploy code each time. The same watch can be written as a plan, which is JSON, and created through the API. Nothing is deployed.
+
+```ts
+const plan = pipe(
+  Plan.from(
+    Source.web({ url: candidatePressPage, every: "30 seconds" }),
+    Source.rss({ url: localNewsFeed }),
+    Source.email({ inbox: "press@example.com", match: { from: campaignPressAddresses } }),
+  ),
+  Plan.deduplicate(),
+  Plan.extract(CampaignUpdate, Extract.model("clairic")),
+  Plan.filter(Decide.model("clef", { question: "Does this announce a change to the candidate's schedule?", threshold: 0.9 })),
+);
+
+const watch = yield* Watches.create({ name: "candidate-announcements", plan });
+yield* Watches.addDestination(watch.id, Destination.webhook(newsroomEndpoint));
+```
+
+A plan and a code-defined watch compile to the same stream and run on the same runtime. Where a code-defined watch would call a function, a plan names one of three things:
+
+| Kind | In a plan | Runs |
+|---|---|---|
+| Managed | `Plan.extract`, `Plan.filter`, `Plan.deduplicate`, `Plan.generate`, `Plan.changed`, `Plan.count` | In the Worker, from data |
+| Registered | `Plan.map(Operator.named("word-count"))` | A function you passed to `Watches.worker({ operators })` |
+| Remote | `Plan.map(Operator.remote("https://..."))` | Your HTTP endpoint, called with a signed request |
+
+**Templates** combine the two: code deployed once, instantiated with data as often as you like.
+
+```ts
+export const topicMonitor = Watch.template("topic-monitor", {
+  input: Schema.Struct({ pages: Schema.Array(Schema.String), question: Schema.String }),
+  build: (config) => Source.web({ urls: config.pages }).pipe(Stream.filterEffect(Clef.matches(config.question))),
+});
+
+yield* Watches.instantiate("topic-monitor", { pages: [pricingPage], question: "Does this announce a price change?" });
+```
+
+## Watching what has no API
+
+Two Cloudflare products cover most of what a feed reader cannot read, and each is a polled source like any other, with a cursor, backoff and shared polling.
+
+**A search becomes a watch.** `Source.search` puts a query to Cloudflare's [Web Search API](https://developers.cloudflare.com/web-search/) (Exa, Linkup or Ceramic, through AI Gateway) on a schedule. A result that was not there before is an observation. The API answers one query once; Watches makes it standing.
+
+```ts
+Source.search({ queries: ['"Acme Cloud" launches', '"Acme Cloud" outage'], provider: "exa", every: "1 hour" })
+```
+
+**Browser Run produces structured items.** `Source.browser` supports two methods:
+
+| Method | Use | Execution |
+|---|---|---|
+| `extract` | Read a rendered page into a schema | Browser Run [`json` Quick Action](https://developers.cloudflare.com/browser-run/quick-actions/json-endpoint/) |
+| `script` | Sign in, select options, click, and return JSON | Puppeteer through the browser binding's `script()` method |
+
+Scripts travel as source text. A runtime-created plan can therefore contain a browser script without a Worker deployment.
+
+```ts
+Source.browser({
+  url: "https://acme.example.com/changelog",
+  extract: { prompt: "List every release on this changelog.", schema: Changelog },
+  items: "releases", key: "version", compare: ["version", "date"],
+})
+
+Source.browser({
+  script: readOpenOrders,                          // async ({ page, secrets }) => [...rows]
+  secrets: ["PORTAL_EMAIL", "PORTAL_PASSWORD"],    // read from the Worker when it runs, never stored
+  items: "", key: "order", compare: ["status", "eta"], every: "30 minutes",
+})
+```
+
+`compare` names the fields that decide whether an item changed, because a model's wording drifts between reads and a price does not. [`examples/no-api`](examples/no-api) has a competitor's news and changelog, its pricing page behind two clicks, and a supplier portal behind a login.
+
+What a managed version could add here is what a library cannot: a search source shared between every account asking the same question, and browser sources whose sessions [Web Bot Auth](https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/) identifies to the sites they read.
+
+## Models
+
+Model steps are typed wrappers over the [Workers AI binding](https://developers.cloudflare.com/workers-ai/configuration/bindings/). A watch is meant to narrow as it goes, so that the expensive steps see very little:
+
+1. **Deterministic filters.** `Watch.where`, source `match` conditions, your own functions. No model.
+2. **[Clef](https://developers.cloudflare.com/workers-ai/models/clef/) and [Clef-flash](https://developers.cloudflare.com/workers-ai/models/clef-flash/)** for decisions, **[Clairic](https://developers.cloudflare.com/workers-ai/models/clairic/)** for extraction. Probabilities and typed values, not generated text. Clairic's answers are validated against your Effect Schema, and a field it could not find is reported as invalid, not guessed.
+3. **`Llm.extract`, `Llm.matches`, `Llm.generate`** for the few items that need reasoning: any [Workers AI text model](https://developers.cloudflare.com/workers-ai/models/), through [AI Gateway](https://developers.cloudflare.com/ai-gateway/) if you set `WATCHES_AI_GATEWAY`.
+4. **An agent**, as a destination, for the fewer still that need work done.
+
+Content from the outside world is always passed as data. LLM steps put instructions in the system message and the observation in the user message; agent destinations pass the prompt and the event as separate arguments.
+
+## Destinations
+
+A destination is an existing Cloudflare product or plain HTTP. Watches owns getting the event there, with a delivery record and retries. What the receiver does next is the receiver's.
+
+| Destination | Delivers by |
 |---|---|
-| Source checks and change detection | Business actions after an event |
-| Filtering and evidence | Investigation, trading, or other domain logic |
-| Event delivery and retries | Deduplication of repeated deliveries |
-| Observation history, traces, and replay | Approval rules for consequential actions |
+| `Destination.webhook(url)` | Signed HTTP POST ([Standard Webhooks](https://www.standardwebhooks.com) headers) |
+| `Destination.queue({ binding })` | A message on a [Cloudflare Queue](https://developers.cloudflare.com/queues/) |
+| `Destination.workflow({ binding })` | A new [Workflow](https://developers.cloudflare.com/workflows/) instance, with the event id as the instance id |
+| `Destination.agent({ binding, name, prompt })` | An [RPC call](https://developers.cloudflare.com/durable-objects/best-practices/create-durable-object-stubs-and-send-requests/) to an [agent's](https://developers.cloudflare.com/agents/) Durable Object |
+| `Destination.service({ binding })` | An RPC call over a [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) |
+| `onEvent` on a code-defined watch | Your own function, retried like any other destination |
 
-Sources include pages, feeds, APIs, search, browsers, email, and webhooks.
-External connectors can push custom observations. The prototype does not provide a service-specific integration catalog.
+### Waking a durable agent
 
-## Questions for discussion
+The agent is not part of Watches. It is an agent you already have, with one method added. Here it is a [Pi Durable harness](https://developers.cloudflare.com/agents/harnesses/pi/):
 
-- Is Watches a standalone product, an Agents capability, or a Workflows trigger?
-- Should the main interface be code, JSON plans, or configurable templates?
-- Which sources benefit enough from managed acquisition to justify the cost?
-- What detection delay and delivery guarantees should customers expect?
-- Would customers pay for faster checks, longer history, or site-approved access?
+```ts
+export class SecurityAgent extends DurableObject<Env> {
+  // ...Pi harness set up as in the Cloudflare docs...
 
-## What is implemented?
+  async onWatchEvent(event: WatchEvent<Vulnerability>, { prompt }: { prompt?: string }) {
+    return this.harness.submit(`${prompt}\n\n<event>\n${JSON.stringify(event.data)}\n</event>`, {
+      operationId: event.id,
+      entry: { kind: "watch.event", data: { eventId: event.id, observationIds: [...event.observationIds] } },
+    });
+  }
+}
+```
 
-| Area | Status |
+The handoff separates delivery from execution:
+
+1. `submit` durably stores the input and returns a receipt before model execution.
+2. Watches records the delivery as complete.
+3. Pi runs the task and manages recovery after eviction or deployment.
+
+The event ID is the operation ID. A repeated delivery returns the same receipt instead of starting another investigation.
+See [`examples/security/src/agent.ts`](examples/security/src/agent.ts). Live integration remains unverified.
+
+## How it runs on Cloudflare
+
+| Part | Built on | What it does |
+|---|---|---|
+| Source poller | [Durable Object](https://developers.cloudflare.com/durable-objects/), [alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) | One per distinct source. Holds the HTTP cursor, fingerprints of what it has seen, backoff, and an outbox. |
+| Search and browser sources | [Web Search API](https://developers.cloudflare.com/web-search/), [Browser Run](https://developers.cloudflare.com/browser-run/) | Polled by the same Durable Object: a standing query, an AI extraction of a page, or a Puppeteer script. |
+| Push ingestion | Worker `fetch` and [`email`](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) | Webhooks (signature-verified), [Email Routing](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/), and a push API for custom sources. |
+| Observations | [R2](https://developers.cloudflare.com/r2/) and [D1](https://developers.cloudflare.com/d1/) | Raw content in R2; an envelope with a content hash in D1. |
+| Processing | One [Queue](https://developers.cloudflare.com/queues/) | No batching delay. The consumer finds the watches consuming a source in one indexed query. |
+| Watch runtime | Effect, in the Worker | Runs each watch's stream on one observation and records a trace of every step. |
+| Model steps | [Workers AI](https://developers.cloudflare.com/workers-ai/) | Clef, Clairic, text models, embeddings. Identical extractions are shared between watches. |
+| Semantic dedup | [Vectorize](https://developers.cloudflare.com/vectorize/) | A later report of the same thing is attached to the first event as corroboration. |
+| Durable step state | Durable Object per watch | `Watch.scan`, `Watch.changed`, `Watch.count`, written by compare-and-swap. |
+| Live streams | Same Durable Object | [WebSocket (hibernating)](https://developers.cloudflare.com/durable-objects/best-practices/websockets/) or SSE, resumable from a cursor. |
+| Delivery | Worker, then a second Queue | First attempt immediately; failures [retried with backoff](https://developers.cloudflare.com/queues/configuration/batching-retries/) from the delivery queue, then kept as dead. |
+| Replay | [Workflow](https://developers.cloudflare.com/workflows/) | A page of observations per step, through any version of a watch, delivering nothing. |
+| Maintenance | [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) | Syncs code-defined watches after a deploy, re-queues lost work, flags quiet sources, expires old observations. |
+| Metering | [Workers Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/) | One data point per run: duration, tokens, outcome. |
+| Dashboard | Same Worker | Server-rendered. No client framework, no third-party requests. |
+
+### Sources are shared
+
+- **Identity:** source type and fields that affect the returned content.
+- **Sharing:** identical source definitions use one poller at the shortest requested interval.
+- **Matching:** rules belong to each watch's relationship with the source.
+
+For example, two watches can read one inbox and match different senders.
+
+A page counts as changed when its readable text changes, not its markup, so a page that embeds a nonce or a timestamp does not report a change on every fetch.
+
+### How a stream runs without running forever
+
+An Effect stream is a programming abstraction, not a durable runtime, and Watches does not try to keep one alive in a Worker. It runs each watch's stream in two ways:
+
+- **Once with no observation**, when the watch is registered, to learn which sources it declares. Every source stream is empty in this mode, so no step executes and no model is called.
+- **Once per observation**, with that observation as the only element.
+
+One observation per run provides a stable run identity and exact input references.
+It also constrains the stream interface:
+
+| Operator type | Behavior |
 |---|---|
-| Polling, filtering, durable state, retries, and replay | Implemented in one Worker deployment |
-| Runtime tests | Use workerd with Cloudflare storage and execution components |
-| Models, Vectorize, search, and browser calls | Tested with stand-ins; live behavior remains unverified |
-| Tenant isolation, quotas, and adaptive polling | Not built |
-| Customer demand, operating cost, and managed-service scale | Not validated |
+| Stateless Effect operators | Process the current observation |
+| `Stream.scan`, `Stream.groupedWithin` | See only the current run's input; state does not survive |
+| `Watch.scan`, `Watch.changed`, `Watch.count` | Keep state in the watch Durable Object, by name and partition key |
 
-Continue with the [API sketch](packages/cf-watches/README.md), [architecture](docs/architecture.md), or [business proposal](docs/business-model.md).
+[Queues do not guarantee order](https://developers.cloudflare.com/queues/configuration/javascript-apis/#messagebatch).
+
+- A batch processes observations in arrival order.
+- `Watch.changed` uses observation time so older arrivals cannot overwrite newer values.
+- A processing consumer with `max_concurrency: 1` serializes processing across batches.
+- Serial processing does not establish source chronology. `Watch.scan` still uses processing order.
+
+## Reliability
+
+Every record that can be written twice has an id derived from its inputs: an observation from its source, item and content; a run from its observation and watch version; an event from its run; a delivery from its event and destination. A repeat lands on the first.
+
+| If this happens | Then |
+|---|---|
+| A poll is interrupted after finding something | The item is in the poller's outbox and is handed off on the next alarm. |
+| A source starts failing | It backs off with jitter, honors `Retry-After`, and shows as failing with its last error. It picks up what it missed when it recovers. |
+| A source goes quiet without erroring | The cron notices it has not reported in three intervals, marks it stale and restarts it. |
+| A run fails part way | The queue redelivers; steps that already completed are replayed from their recorded output, so a model is not paid for twice. |
+| A model returns something unusable | The run ends as `invalid`, which is recorded separately from a decision not to emit. |
+| A destination is down | Other destinations are unaffected. The delivery is retried seven more times over about ten hours, with the same id each time, then kept as dead and can be retried by hand. |
+| A queue message is lost | The delivery or run row is still there, overdue, and the cron re-queues it. |
+
+Delivery is at-least-once. Exactly-once side effects cannot be promised to a receiver that does not deduplicate; every destination is given a stable id for that purpose.
+
+## Inspecting, replaying, evaluating
+
+Every observation that reaches a watch produces a run, and every run records each step: what it was, whether the element passed, how long it took, how many tokens it used, and what came out. The dashboard draws a watch's pipeline as a narrowing flow from those records, and shows any run step by step.
+
+**Replay** runs retained observations through any version of a watch and records what it would have emitted. It delivers nothing; there is no option to make it deliver. Each replay is compared with what the watch actually did with the same observations, and, if you have labeled observations as relevant or not, scored for precision and recall.
+
+```ts
+yield* Watches.update("announcements", { plan: stricterPlan });       // version 2, no deploy
+const replay = yield* Watches.replay("announcements", { from: "2026-11-01", version: 2 });
+// { comparedToLive: { newlyEmitted: 1, noLongerEmitted: 1, ... }, evaluation: { precision: 1, recall: 1, ... } }
+```
+
+**Live** consumption is a stream too. The watch runs whether or not anything is subscribed.
+
+```ts
+yield* Watches.events("announcements", { cursor: lastSeen }).pipe(Stream.runForEach(render));
+```
+
+## Security
+
+| Boundary | Prototype behavior |
+|---|---|
+| Outbound URLs | Allow HTTP(S); reject embedded credentials, private addresses, loopback, link-local addresses, and internal hostnames |
+| Outbound signatures | Derive a key per destination from the root secret; include a timestamp |
+| Inbound webhooks | Verify GitHub, Standard Webhooks, or token authentication when `verify` is set; accept any request when it is absent |
+| Source secrets | Refer to environment names; refuse runtime-owned `WATCHES_*` names |
+| API and dashboard | Use one bearer token with constant-time comparison |
+| Observed content | Render as text in the dashboard and serve as `text/plain` from the API |
+| Plans | Refer to deployed bindings and operators; do not load arbitrary code into the Worker |
+| Browser scripts | Execute in Browser Run with the supplied secrets |
+
+For a shared deployment, consider [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/).
+Receivers must verify outbound signatures and deduplicate repeated deliveries; timestamps alone do not prevent all replay within the acceptance window.
+
+## What is and is not verified
+
+Everything below "tested" runs in the real Workers runtime ([workerd](https://github.com/cloudflare/workerd), through Cloudflare's [Vitest integration](https://developers.cloudflare.com/workers/testing/vitest-integration/)), with real Durable Objects, D1, R2, Queues and Workflows.
+
+**Test coverage** (`pnpm test`):
+
+- The spec's three architecture tests: two watches sharing one source with different rules and destinations; changing a watch at runtime and replaying history through it with nothing delivered; and no event lost across a destination outage, a failing source, an interrupted hand-off and an interrupted run.
+- Code-defined watches, plans, templates, registered and remote operators.
+- RSS, web pages with selectors, custom sources, inbound email, signed inbound webhooks.
+- Search and browser sources against stand-ins for `env.AI.websearch` and `env.BROWSER`: keying, `compare`, secrets, error handling, and scripts carried in plans.
+- Deduplication with corroboration, durable step state, retries from checkpoints, dead deliveries.
+- Live event streams with cursors, the dashboard, authentication and URL checks.
+
+**Written against Cloudflare's documentation and not yet run against the live service:**
+
+- The Workers AI calls for Clef, Clairic, text models and embeddings. Tests use a scripted stand-in with the documented request and response shapes.
+- Vectorize, tested through an in-memory stand-in with the same interface.
+- [Browser Run](https://developers.cloudflare.com/browser-run/) (`render: true`, the `json` Quick Action and `script()`) and the [Web Search API](https://developers.cloudflare.com/web-search/), written against the shapes in the installed `@cloudflare/workers-types`. Analytics Engine writes, and the Pi agent in the example, which type-checks against the installed Pi packages and bundles but has not handled a real event.
+- Deployment itself. Nothing in this repository has been deployed yet.
+
+**External connectors:** services such as X, OAuth-protected mailboxes, or a browser using local cookies may need a separate connector.
+
+- Declare a `Source.custom`.
+- Push observations to `POST /v1/push/<name>`.
+- The runtime applies matching, processing, and replay as it does for other sources.
+
+Local acquisition can be necessary for a private network or passkey-based access.
+
+**Not built:** multi-tenancy (there is one account and one API token), quotas, custom model training, and adaptive polling.
+
+## Optional: run the prototype
+
+```sh
+pnpm install
+pnpm test          # the library's tests, in workerd
+```
+
+To deploy the example:
+
+```sh
+cd examples/security
+wrangler login
+wrangler d1 create watches                      # put the database_id it prints in wrangler.jsonc
+wrangler r2 bucket create watches-observations
+wrangler queues create watches-process
+wrangler queues create watches-delivery
+wrangler queues create watches-process-dead
+wrangler vectorize create watches-dedupe --dimensions=1024 --metric=cosine
+wrangler secret put WATCHES_API_TOKEN
+wrangler secret put WATCHES_SIGNING_SECRET
+wrangler deploy
+```
+
+The database schema is applied by the Worker itself. Code-defined watches are registered by the cron within a minute of a deploy, or immediately with `curl -X POST https://<worker>/v1/sync -H "Authorization: Bearer $WATCHES_API_TOKEN"`.
+
+Then open the Worker's URL and sign in with the API token, or create a watch at runtime. The [usage guide](packages/cf-watches/README.md) takes it from there.
+
+```sh
+WATCHES_URL=https://<worker> WATCHES_API_TOKEN=... bun scripts/demo.ts
+```
+
+The example's queue consumer takes ten observations per invocation, and each one costs several D1 queries per watch, which fits the Workers Paid limits. On the Free plan, where [D1 allows 50 queries per invocation](https://developers.cloudflare.com/d1/platform/limits/), set [`max_batch_size`](https://developers.cloudflare.com/queues/configuration/batching-retries/) to 1.
+
+Email needs a domain on the account with [Email Routing](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/) pointed at the Worker. Without `VECTORS`, semantic deduplication is skipped. Sources that require `BROWSER` report an error when that binding is absent.
+
+## API
+
+All under `/v1`, with `Authorization: Bearer <WATCHES_API_TOKEN>`. The `Watches` client in `cf-watches` wraps these as Effects.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /v1/watches` | Create a plan-defined watch, or a new version of one |
+| `PUT /v1/watches/:id` | Replace a watch's plan |
+| `GET /v1/watches`, `GET /v1/watches/:id` | List; detail with sources, destinations, versions and step funnel |
+| `POST /v1/watches/:id/pause`, `/resume`, `DELETE /v1/watches/:id` | |
+| `POST /v1/templates/:name/instances` | Instantiate a deployed template |
+| `POST /v1/watches/:id/destinations`, `DELETE /v1/destinations/:id` | |
+| `GET /v1/watches/:id/events` | History; or a live stream with `Accept: text/event-stream` or a WebSocket upgrade |
+| `GET /v1/watches/:id/runs`, `GET /v1/runs/:id` | Runs, and one run's trace |
+| `GET /v1/events/:id`, `GET /v1/deliveries`, `POST /v1/deliveries/:id/retry` | |
+| `POST /v1/watches/:id/replay`, `GET /v1/replays/:id` | |
+| `PUT /v1/watches/:id/labels/:observation` | Label an observation relevant or not |
+| `GET /v1/sources`, `GET /v1/sources/:id`, `POST /v1/sources/:id/poll` | |
+| `POST /v1/push/:name` | Feed a custom source |
+| `GET /v1/observations`, `GET /v1/observations/:id`, `.../content` | |
+| `GET /v1/operators/secret?url=` | The signing secret for a remote operator endpoint |
+| `POST /v1/sync`, `GET /v1/health` | |
+| `POST /in/webhook/:name` | Webhook ingestion. Authenticated per source, by signature. |
+
+## Design decisions
+
+| Design question | Prototype decision | Consequence |
+|---|---|---|
+| Where does customer code run? | In the defining Worker | A managed service would need isolation, such as Workers for Platforms or Dynamic Workers |
+| How much of Effect is supported? | Stateless operators process one observation per run | Durable watch operators handle cross-observation state |
+| One source object or scheduler shards? | One Durable Object per source | `configure`, `stop`, `pollNow`, and `status` leave room for another scheduler implementation |
+| Emit now or wait for semantic duplicates? | Emit now; attach later evidence | Live subscribers receive updates; destinations do not receive the event again |
+| What is checkpointed? | Completed outputs in the trace stored at run end | Failed-run retries can reuse recorded outputs; there is no write after each step |
+| How long is replay history retained? | Thirty days by default, configurable per watch | Shared sources retain content for the longest requested period; replay reports missing content |
+
+Possible isolation components: [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) and [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/).
+
+## Layout
+
+```
+packages/cf-watches/
+  README.md           the usage guide
+  src/index.ts        the SDK: Watch, Plan, Source, Destination, Clef, Clairic, Llm, Watches
+  src/worker.ts       Watches.worker, SourceObject, WatchObject, ReplayWorkflow
+  src/sdk/            sources, steps, plans and the management client
+  src/runtime/        polling, processing, delivery, replay, API, dashboard
+  test/               the tests described above
+examples/security/    a deployable Worker: the security watch, a template, a Pi agent
+examples/prediction-market/
+                      a bot that trades a James Bond casting market on paper
+examples/no-api/      a web search, a changelog with no feed, a pricing page and a portal, through Browser Run
+```
