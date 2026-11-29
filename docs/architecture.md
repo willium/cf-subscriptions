@@ -1,19 +1,57 @@
 # Architecture
 
-One Worker runs the prototype.
+One Worker runs the prototype. Durable Objects keep source and watch state; queues separate processing from delivery retries.
 
-| Job | Cloudflare component |
+## Data flow and ownership
+
+| Stage | Cloudflare component | Stored state or output | Code |
+|---|---|---|---|
+| Acquire | Worker handlers and source Durable Objects | Cursors, fingerprints, backoff, and a source outbox | [Polling](../packages/cf-watches/src/runtime/poll.ts) |
+| Store | R2 and D1 | Raw content and observation records | [Observations](../packages/cf-watches/src/runtime/observations.ts) |
+| Process | Queue consumer and Effect steps | Run traces, events, and delivery records | [Processing](../packages/cf-watches/src/runtime/process.ts) |
+| Accumulate | Watch Durable Object | Deduplication, counters, and comparisons | [Watch state](../packages/cf-watches/src/runtime/watch-object.ts) |
+| Deliver | Worker and delivery queue | Receipts, retries, and dead deliveries | [Delivery](../packages/cf-watches/src/runtime/deliver.ts) |
+| Replay | Workflows | Results for retained observations; no delivery | [Replay](../packages/cf-watches/src/runtime/replay.ts) |
+| Maintain | Cron Triggers | Registration, overdue work repair, and retention cleanup | [Runtime](../packages/cf-watches/src/runtime/runtime.ts) |
+
+## Execution rules
+
+- **Shared sources:** identical sources share acquisition within one deployment. The shortest requested interval controls polling.
+- **Separate rules:** watches can share a source and apply different filters.
+- **One observation per run:** ordinary stream state lasts one run. Durable steps retain state across observations.
+- **Explicit evidence:** events refer to their input observations. Traces record processing steps and outcomes.
+- **No guaranteed arrival order:** `Watch.changed` protects newer values from older observations. `Watch.scan` uses processing order.
+- **Replay without action:** replay records results but never delivers to destinations.
+
+## Failure handling
+
+| Failure | Prototype behavior |
 |---|---|
-| Read sources | Workers, Browser Run, Web Search, Email Routing |
-| Keep source and watch state | Durable Objects |
-| Process and retry | Queues |
-| Store content and records | R2 and D1 |
-| Extract and filter | Workers AI and Vectorize |
-| Replay history | Workflows |
+| Poll interrupted before handoff | Retry from the source outbox |
+| Source request fails | Back off with jitter and honor `Retry-After` |
+| Run fails | Retry using completed outputs in the recorded trace |
+| Model output is invalid | Record `invalid` separately from a filtered result |
+| Destination fails | Retry independently of other destinations; retain exhausted deliveries as dead |
+| Stored work becomes overdue | Cron requeues it |
 
-Sources share a poller within the deployment. Each observation runs through watch steps.
-Delivery is at-least-once; receivers must deduplicate. Replay produces results without delivery.
+Stable IDs prevent duplicate records. Delivery is still at-least-once, so receivers need to handle repeats safely. The runtime stores the trace at the end of a run, not after each step.
 
-**Unproven:** live service behavior, operating cost, and scale across tenants. External-service tests use stand-ins.
+## Security and product boundaries
 
-[Runtime code](../packages/cf-watches/src/runtime) · [Tests](../packages/cf-watches/test) · [Overview](../README.md)
+| Boundary | Prototype behavior |
+|---|---|
+| Management | One API token for the API and dashboard |
+| Outbound requests | URL checks and signed webhook delivery |
+| Inbound webhooks | Verification when the source declares `verify`; otherwise requests are accepted |
+| Credentials | Sources reference environment secrets by name |
+| Browser scripts | Execute in Browser Run with the supplied secrets |
+| Customer isolation | One deployment; no managed multi-tenant isolation |
+
+## What remains unproven?
+
+- Live behavior of model, Vectorize, search, and browser integrations. Tests use stand-ins.
+- Cost per observation, model step, and delivered event.
+- Scale and isolation across customer accounts.
+- Detection and delivery targets under source or destination failures.
+
+[Tests](../packages/cf-watches/test) · [API sketch](../packages/cf-watches/README.md) · [Overview](../README.md)
