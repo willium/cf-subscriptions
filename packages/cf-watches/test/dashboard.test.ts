@@ -40,6 +40,7 @@ it("shows a watch's pipeline, its runs step by step, and what was delivered", as
   expect(empty.status).toBe(200);
   expect(empty.html).toContain("keeps");
   expect(empty.html).toContain("Nothing emitted yet.");
+  expect(empty.html).toContain("nothing has reached it");
 
   await call("POST", "/v1/push/custom/inspect", { body: "keep this <script>alert(1)</script>" });
   await call("POST", "/v1/push/custom/inspect", { body: "drop this" });

@@ -306,7 +306,7 @@ export function dashboard(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Conte
     const db = c.env.DB;
     const watch = await watchOr404(db, c.req.param("id"));
     const filter = c.req.query("status");
-    const [version, sources, destinations, funnel, runs, events, replays] = await Promise.all([
+    const [version, sources, destinations, current, runs, events, replays] = await Promise.all([
       watch.active_version_id ? db.prepare("SELECT * FROM watch_versions WHERE id = ?").bind(watch.active_version_id).first<VersionRow>() : null,
       db.prepare("SELECT s.* FROM watch_sources ws JOIN sources s ON s.id = ws.source_id WHERE ws.watch_id = ?").bind(watch.id).all<SourceRow>(),
       db.prepare("SELECT * FROM destinations WHERE watch_id = ? ORDER BY created_at").bind(watch.id).all<DestinationRow>(),
@@ -315,6 +315,20 @@ export function dashboard(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Conte
       db.prepare("SELECT * FROM events WHERE watch_id = ? AND replay_id IS NULL ORDER BY seq DESC LIMIT 15").bind(watch.id).all<EventRow>(),
       db.prepare("SELECT r.*, v.version FROM replays r LEFT JOIN watch_versions v ON v.id = r.watch_version_id WHERE r.watch_id = ? ORDER BY r.created_at DESC LIMIT 8").bind(watch.id).all<Record<string, any>>(),
     ]);
+    // A version that was just made active has seen nothing yet. Until it has, show the version
+    // that most recently did, and say so, instead of an empty pipeline.
+    let funnel = current;
+    let earlier: number | undefined;
+    if (funnel.length === 0) {
+      const last = await db
+        .prepare("SELECT r.watch_version_id AS id, v.version FROM runs r JOIN watch_versions v ON v.id = r.watch_version_id WHERE r.watch_id = ? AND r.replay_id IS NULL ORDER BY r.started_at DESC LIMIT 1")
+        .bind(watch.id)
+        .first<{ id: string; version: number }>();
+      if (last && last.id !== watch.active_version_id) {
+        funnel = await stepFunnel(db, watch.id, last.id);
+        earlier = last.version;
+      }
+    }
     // Steps a plan declares are shown even before any run has reached them.
     const declared = version ? (JSON.parse(version.steps) as Array<{ kind: string; label: string }>) : [];
     const steps = funnel.length > 0 ? funnel : [{ index: 0, kind: "match", label: "match", entered: 0, passed: 0, avgMs: 0, tokens: 0 }, ...declared.map((d, i) => ({ index: i + 1, ...d, entered: 0, passed: 0, avgMs: 0, tokens: 0 }))];
@@ -348,11 +362,11 @@ export function dashboard(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Conte
           <ol>
             {steps.map((s, i) => (
               <li class={i === steps.length - 1 ? "last" : ""}>
-                <div class="name">{s.label}<small>{s.kind === "match" ? "source conditions" : s.kind}</small></div>
+                <div class="name">{s.label}{s.kind === s.label ? null : <small>{s.kind === "match" ? "source conditions" : s.kind}</small>}</div>
                 <div class="reach" style={`width:${Math.max(0.5, (s.entered / scale) * 100)}%`} title={`${s.entered} reached this step`}>
                   <i style={`width:${s.entered ? (s.passed / s.entered) * 100 : 0}%`} />
                 </div>
-                <div class="tally"><b>{s.passed}</b> of {s.entered} passed{s.entered ? <>, {s.avgMs} ms{s.tokens ? <>, {s.tokens.toLocaleString("en")} tokens</> : null}</> : null}</div>
+                <div class="tally">{s.entered ? <><b>{s.passed}</b> of {s.entered} passed, {s.avgMs} ms{s.tokens ? <>, {s.tokens.toLocaleString("en")} tokens</> : null}</> : "nothing has reached it"}</div>
               </li>
             ))}
           </ol>
@@ -365,7 +379,10 @@ export function dashboard(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Conte
               })}</>}
           </div>
         </div>
-        <p class="quiet">Bars are drawn to one scale, over this version's most recent runs. The pale part reached the step; the solid part got past it.</p>
+        <p class="quiet">
+          {earlier !== undefined ? `Version ${version?.version} has not seen an observation yet, so this shows version ${earlier}. ` : ""}
+          Bars are drawn to one scale, over the version's most recent runs. The pale part reached the step; the solid part got past it.
+        </p>
 
         <h2>Events</h2>
         {events.results.length === 0 ? <p class="empty">Nothing emitted yet.</p> : (
@@ -554,12 +571,12 @@ export function dashboard(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Conte
               <div class="head">
                 <b>{s.label}</b>
                 <State of={s.outcome} />
-                <span class="quiet">{s.kind === "match" ? "source conditions" : s.kind}</span>
+                {s.kind === s.label ? null : <span class="quiet">{s.kind === "match" ? "source conditions" : s.kind}</span>}
                 <span class="quiet">{s.cached ? "reused an earlier result" : `${s.ms} ms`}{s.tokens ? `, ${s.tokens} tokens` : ""}</span>
               </div>
               {s.detail?.reason ? <div>{s.detail.reason}</div> : null}
               {s.detail?.error ? <div class="state bad">{s.detail.error}</div> : null}
-              {s.output !== undefined ? <details><summary>What came out</summary><Json value={s.output} /></details> : null}
+              {s.output !== undefined && typeof s.output !== "boolean" ? <details><summary>What came out</summary><Json value={s.output} /></details> : null}
               {s.detail && Object.keys(s.detail).some((k) => k !== "reason" && k !== "error") ? <details><summary>Detail</summary><Json value={s.detail} /></details> : null}
             </li>
           ))}
