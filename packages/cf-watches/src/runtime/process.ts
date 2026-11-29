@@ -83,6 +83,7 @@ export async function runWatch(
   if (!claim) return { runId, status: "skipped", events: [] };
 
   const finish = async (status: RunStatus, trace: ReadonlyArray<StepTrace>, extra: { reason?: string; error?: string; tokens?: number } = {}) => {
+    meter(runtime, watch, scope, status, Date.now() - started, extra.tokens ?? 0, 0);
     await finishRunStatement(db, { id: runId, status, steps: trace, tokens: extra.tokens ?? 0, durationMs: Date.now() - started, ...extra }).run();
     return { runId, status, events: [], error: extra.error } satisfies RunOutcome;
   };
@@ -230,6 +231,7 @@ export async function runWatch(
   }
   statements.push(finishRunStatement(db, { id: runId, status: "emitted", steps: run.trace, tokens: run.tokens, durationMs: Date.now() - started }));
   await db.batch(statements);
+  meter(runtime, watch, scope, "emitted", Date.now() - started, run.tokens, events.length);
 
   if (!dryRun) {
     // First attempt straight away, each destination on its own. A failure here is recorded on the
@@ -240,6 +242,23 @@ export async function runWatch(
     ]);
   }
   return { runId, status: "emitted", events };
+}
+
+/**
+ * One Analytics Engine data point per run: what it cost and how it ended, by watch. D1 holds
+ * the detail of recent runs; this is the long-lived, cheap-to-aggregate record behind usage
+ * and cost reporting.
+ */
+function meter(runtime: Runtime, watch: WatchRow, scope: string, status: RunStatus, ms: number, tokens: number, events: number): void {
+  try {
+    runtime.env.METRICS?.writeDataPoint({
+      indexes: [watch.id],
+      blobs: [watch.name, status, scope === "live" ? "live" : "replay"],
+      doubles: [ms, tokens, events],
+    });
+  } catch {
+    // Metering never gets in the way of a run.
+  }
 }
 
 async function publish(runtime: Runtime, watchId: string, events: ReadonlyArray<WatchEvent>): Promise<void> {
