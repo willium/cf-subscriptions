@@ -7,11 +7,13 @@ import { log } from "./env";
 import { applyMatch, hydrate } from "./observations";
 import { streamFor } from "./registry";
 import { durableState, type Runtime } from "./runtime";
+import { toEvent } from "./watch-object";
 import {
   claimRun,
   finishRunStatement,
   getObservation,
   type DestinationRow,
+  type EventRow,
   type ResolvedSource,
   subscriptions,
   type VersionRow,
@@ -183,6 +185,9 @@ export async function runWatch(
   if (outputs.length === 0) {
     const dropped = [...run.trace].reverse().find((t) => t.outcome === "dropped");
     const why = (dropped?.detail as { reason?: string } | undefined)?.reason;
+    // Dropped as a duplicate: the earlier event has gained this observation as evidence.
+    const duplicateOf = (dropped?.detail as { duplicateOf?: string } | undefined)?.duplicateOf;
+    if (duplicateOf && !dryRun) await announceUpdate(runtime, watch.id, duplicateOf);
     return finish("filtered", run.trace, { reason: dropped ? `${dropped.label}: ${why ?? "dropped"}` : "nothing emitted", tokens: run.tokens });
   }
 
@@ -272,6 +277,17 @@ async function publish(runtime: Runtime, watchId: string, events: ReadonlyArray<
   } catch (error) {
     // Live subscribers catch up from D1 by cursor, so a missed push is a delay, not a loss.
     log("warn", "live publish failed", { watchId, error: errorMessage(error) });
+  }
+}
+
+/** Tells live subscribers that an event they already have now rests on more evidence. It is not redelivered. */
+async function announceUpdate(runtime: Runtime, watchId: string, ownerRunId: string): Promise<void> {
+  try {
+    const rows = await runtime.env.DB.prepare("SELECT * FROM events WHERE run_id = ? AND replay_id IS NULL").bind(ownerRunId).all<EventRow>();
+    const object = runtime.env.WATCH.getByName(watchId);
+    for (const row of rows.results) await object.publish({ type: "event.updated", seq: row.seq, event: await toEvent(runtime.env.DB, row) });
+  } catch (error) {
+    log("warn", "live update failed", { watchId, error: errorMessage(error) });
   }
 }
 
