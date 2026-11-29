@@ -129,14 +129,13 @@ const When = ({ at }: { at: string | null | undefined }) => <time title={at ?? "
 
 const TONE: Record<string, string> = {
   emitted: "live", delivered: "good", active: "good", complete: "good", passed: "good",
-  filtered: "", dropped: "", idle: "", paused: "", external: "", queued: "", pending: "",
+  filtered: "", dropped: "", idle: "", paused: "", queued: "", pending: "",
   invalid: "warn", failing: "warn", stale: "warn", running: "warn",
   failed: "bad", dead: "bad",
 };
 const State = ({ of }: { of: string }) => <span class={`state ${TONE[of] ?? ""}`}>{of}</span>;
 
 const WORDS: Record<string, string> = {
-  external: "fed from outside Cloudflare",
   idle: "no watch reads it",
   stale: "it has stopped reporting",
 };
@@ -150,7 +149,7 @@ const HEADINGS: Record<string, string> = {
 };
 
 function describeSource(type: string, config: Record<string, unknown>): string {
-  return String(config.url ?? config.inbox ?? config.name ?? config.account ?? type);
+  return String(config.url ?? config.inbox ?? config.name ?? type);
 }
 
 function Page(props: { title: string; at: string; children?: Child }) {
@@ -701,7 +700,7 @@ export function dashboard(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Conte
         <ul class="facts">
           <li><span>Kind</span>{source.type}</li>
           <li><span>State</span><State of={poller?.status ?? source.status} /></li>
-          {source.interval_ms ? <li><span>Checked</span>every {every(source.interval_ms)}</li> : <li><span>Arrives</span>{source.type === "webhook" ? `at /in/webhook/${String(config.name)}` : source.type === "email" ? "by Email Routing" : `at /v1/push/${source.type}/${describeSource(source.type, config)}`}</li>}
+          {source.interval_ms ? <li><span>Checked</span>every {every(source.interval_ms)}</li> : <li><span>Arrives</span>{source.type === "webhook" ? `at /in/webhook/${String(config.name)}` : source.type === "email" ? "by Email Routing" : `at /v1/push/${String(config.name)}`}</li>}
           {poller ? <><li><span>Last checked</span><When at={poller.lastCheckedAt} /></li><li><span>Last changed</span><When at={poller.lastChangedAt} /></li><li><span>Next check</span><When at={poller.nextPollAt} /></li><li><span>Items seen</span>{poller.seenItems}</li></> : null}
           {poller?.pendingHandoffs ? <li><span>Waiting to hand off</span>{poller.pendingHandoffs}</li> : null}
         </ul>

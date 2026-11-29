@@ -1,5 +1,5 @@
 import { Effect, Stream } from "effect";
-import { EXTERNAL, POLLED, type DestinationSpec, type SourceDecl, type SourceType } from "../core/types";
+import { POLLED, type DestinationSpec, type SourceDecl, type SourceType } from "../core/types";
 import { canonical, errorMessage, nowIso, sha256, stableId, UserError } from "../core/util";
 import { compilePlan, describeSteps, type Plan, validatePlan } from "../sdk/plan";
 import { type RegisteredOperator, WatchRuntime } from "../sdk/runtime";
@@ -192,7 +192,7 @@ async function subscribe(env: WatchesEnv, watch: WatchRow, sources: ReadonlyArra
     statements.push(
       db
         .prepare("INSERT INTO sources (id, type, config, status, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING")
-        .bind(id, entry.spec.type, JSON.stringify(entry.spec.config), EXTERNAL.has(entry.spec.type) ? "external" : "active", now),
+        .bind(id, entry.spec.type, JSON.stringify(entry.spec.config), "active", now),
       db
         .prepare(
           `INSERT INTO watch_sources (watch_id, source_id, cadence_ms, backfill) VALUES (?, ?, ?, ?)
@@ -227,7 +227,7 @@ export async function reconcileSource(env: WatchesEnv, id: string): Promise<void
   const wanted = (demand?.watches ?? 0) > 0;
 
   if (!POLLED.has(source.type)) {
-    const status = !wanted ? "idle" : EXTERNAL.has(source.type) ? "external" : "active";
+    const status = wanted ? "active" : "idle";
     await db.prepare("UPDATE sources SET status = ?, interval_ms = NULL WHERE id = ?").bind(status, id).run();
     return;
   }

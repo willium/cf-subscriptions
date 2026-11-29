@@ -70,18 +70,8 @@ export interface WebhookOptions {
   readonly match?: Pick<MatchConfig, "contains" | "where">;
 }
 
-export interface XOptions extends Polled {
-  readonly accounts: ReadonlyArray<string>;
-  readonly match?: Pick<MatchConfig, "contains" | "excludeReposts" | "where">;
-}
-
-export interface GmailOptions {
-  readonly account: string;
-  readonly match?: Pick<MatchConfig, "from" | "subject" | "contains" | "where">;
-}
-
 export interface CustomOptions {
-  /** Anything can push observations to `/v1/sources/custom/<name>/observations`. */
+  /** Observations are pushed to `/v1/push/<name>`. */
   readonly name: string;
   readonly match?: MatchConfig;
 }
@@ -156,12 +146,6 @@ export interface Email {
   readonly messageId?: string;
   readonly date?: string;
 }
-export interface Post {
-  readonly author: string;
-  readonly text: string;
-  readonly isRepost?: boolean;
-}
-
 export const Source = {
   /** A web page, fetched on a schedule. An observation is a change to the page. */
   web: (options: WebOptions): SourceStream<Page> =>
@@ -211,22 +195,10 @@ export const Source = {
     stream([{ spec: spec("webhook", { name: options.name, verify: options.verify }), match: options.match }]),
 
   /**
-   * Posts from X accounts. X is outside Cloudflare, so this declares the source and its matching
-   * and leaves acquisition to a connector that pushes posts in. See `Source.custom`.
+   * A source you feed yourself, by pushing observations to `/v1/push/<name>`. This is how
+   * anything Cloudflare cannot acquire natively gets in: a social network's API, a mailbox behind
+   * OAuth, a browser on your own machine. `T` is the shape of the JSON you push.
    */
-  x: (options: XOptions): SourceStream<Post> =>
-    stream(
-      options.accounts.map((account) => ({
-        spec: spec("x", { account: account.replace(/^@/, "").toLowerCase() }),
-        match: options.match,
-      })),
-    ),
-
-  /** A Gmail mailbox. Outside Cloudflare; declared here, fed by a connector. */
-  gmail: (options: GmailOptions): SourceStream<Email> =>
-    stream([{ spec: spec("gmail", { account: options.account.toLowerCase() }), match: options.match }]),
-
-  /** A source you feed yourself, over the push API. */
   custom: <T = unknown>(options: CustomOptions): SourceStream<T> =>
     stream([{ spec: spec("custom", { name: options.name }), match: options.match }]),
 };

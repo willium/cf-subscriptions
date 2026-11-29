@@ -6,13 +6,16 @@
  * A Run is the record of one observation going through one watch version.
  */
 
-export type SourceType = "web" | "rss" | "api" | "email" | "webhook" | "x" | "gmail" | "custom";
+/**
+ * The sources Watches acquires itself are the ones Cloudflare can reach natively: pages, feeds
+ * and APIs by polling, mail by Email Routing, webhooks by HTTP. Anything else is a custom
+ * source, fed by whatever you run: there are no per-service API wrappers to maintain.
+ */
+export type SourceType = "web" | "rss" | "api" | "email" | "webhook" | "custom";
 
 /** Source types the platform polls on a schedule. Everything else is pushed in. */
 export const POLLED: ReadonlySet<SourceType> = new Set(["web", "rss", "api"]);
 
-/** Source types that need a connector outside Cloudflare. Declared and stored, fed through the push API. */
-export const EXTERNAL: ReadonlySet<SourceType> = new Set(["x", "gmail"]);
 
 /** Where information comes from. Everything in `config` is part of the source's identity. */
 export interface SourceSpec {
@@ -22,14 +25,13 @@ export interface SourceSpec {
 
 /** Which subset of a source a watch wants. Belongs to the source–watch relationship, not the source. */
 export interface MatchConfig {
-  /** Sender allow-list (email) or author allow-list (posts). Case-insensitive. */
+  /** Sender allow-list, checked against `metadata.from`. Case-insensitive. */
   readonly from?: ReadonlyArray<string>;
   readonly subject?: { readonly contains?: string };
   /** Keep observations whose text contains any of these. Case-insensitive. */
   readonly contains?: string | ReadonlyArray<string>;
   /** CSS selector. Only the matching part of a page is read, and only changes to it count. */
   readonly selector?: string;
-  readonly excludeReposts?: boolean;
   readonly where?: Predicate;
 }
 

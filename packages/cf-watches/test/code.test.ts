@@ -24,11 +24,11 @@ it("learns a code-defined watch's sources from its stream, without running it", 
   const { sources, watch, destinations } = (await call("GET", "/v1/watches/software-security")).body;
   expect(watch).toMatchObject({ kind: "code", status: "active", retention_days: 30 });
   expect(sources.map((s: any) => [s.type, s.status, s.interval_ms]).sort()).toEqual([
+    // A custom source: declared, matched and processed here, fed from somewhere else.
+    ["custom", "active", null],
     ["email", "active", null],
     ["rss", "active", 30_000],
     ["webhook", "active", null],
-    // X is outside Cloudflare: declared, matched and processed here, acquired elsewhere.
-    ["x", "external", null],
   ]);
   expect(destinations.map((d: any) => d.type).sort()).toEqual(["agent", "handler"]);
   expect(model.calls).toHaveLength(0);
@@ -150,14 +150,14 @@ it("retries a failed run from its last completed step", async () => {
   expect(run.steps.find((s: any) => s.label === "clairic").cached).toBe(true);
 });
 
-it("matches pushed posts from a source outside Cloudflare", async () => {
+it("matches what is pushed to a custom source", async () => {
   model.respond = scripted(advisory, 0.9);
-  const post = (json: unknown) => call("POST", "/v1/push/x/researcher1", { json });
+  const post = (json: unknown) => call("POST", "/v1/push/researchers", { json });
   const ignored = await post({ author: "researcher1", text: "nice weather today" });
   const repost = await post({ author: "researcher1", text: "vulnerability in libfoo", isRepost: true });
   const matched = await post({ author: "researcher1", text: "New vulnerability in libfoo parser" });
 
   expect((await runFor(ignored.body.observationIds[0])).run).toMatchObject({ status: "filtered", reason: "text not matched" });
-  expect((await runFor(repost.body.observationIds[0])).run).toMatchObject({ status: "filtered", reason: "repost" });
+  expect((await runFor(repost.body.observationIds[0])).run).toMatchObject({ status: "filtered", reason: "condition not met" });
   expect((await runFor(matched.body.observationIds[0])).run.status).toBe("emitted");
 });

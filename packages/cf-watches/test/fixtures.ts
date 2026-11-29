@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { Effect, Schema, Stream } from "effect";
-import { Clairic, Clef, Destination, type RegisteredOperator, Source, Watch, type WatchEvent } from "../src/index";
+import { Clairic, Clef, Destination, type RegisteredOperator, Source, Watch, type WatchEvent, Where } from "../src/index";
 
 /** Stands in for Workers AI. Tests set `respond` to script the models. */
 export const model = {
@@ -66,7 +66,11 @@ export const security = Watch.define("software-security", {
       Source.rss({ url: "https://feeds.example.com/advisories.xml", every: "30 seconds" }),
       Source.webhook({ name: "github" }),
       Source.email({ inbox: "security@watches.test", match: { from: ["announce@oss-security.example"] } }),
-      Source.x({ accounts: ["@Researcher1"], match: { contains: ["vulnerability", "compromised"], excludeReposts: true } }),
+      // Posts from security researchers, pushed in by a connector that is not part of Watches.
+      Source.custom<{ author: string; text: string; isRepost?: boolean }>({
+        name: "researchers",
+        match: { contains: ["vulnerability", "compromised"], where: Where.field("data.isRepost").ne(true) },
+      }),
     ],
     { concurrency: "unbounded" },
   ).pipe(

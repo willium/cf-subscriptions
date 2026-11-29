@@ -7,7 +7,6 @@ import PostalMime from "postal-mime";
  */
 
 export const FEED_ENTRY = "application/vnd.cf-watches.feed-entry+json";
-export const POST = "application/vnd.cf-watches.post+json";
 export const EMAIL = "message/rfc822";
 
 export interface ParsedEntry {
