@@ -1,0 +1,50 @@
+// Watches and the bot it wakes, in one Worker. Resource names are prefixed with "bond-" so this
+// example can be deployed to the same account as the security example.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bond-watches",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1 } },
+
+  // Once a minute: sync definitions after a deploy and repair anything an interruption left behind.
+  "triggers": { "crons": ["* * * * *"] },
+
+  "d1_databases": [{ "binding": "DB", "database_name": "bond-watches" }],
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "bond-watches-observations" }],
+
+  "queues": {
+    "producers": [
+      { "queue": "bond-watches-process", "binding": "PROCESS_QUEUE" },
+      { "queue": "bond-watches-delivery", "binding": "DELIVERY_QUEUE" }
+    ],
+    "consumers": [
+      { "queue": "bond-watches-process", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 5 },
+      // Few retries: a trade signal that is hours late is worth less than none.
+      { "queue": "bond-watches-delivery", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 3 }
+    ]
+  },
+
+  "durable_objects": {
+    "bindings": [
+      { "name": "SOURCE", "class_name": "SourceObject" },
+      { "name": "WATCH", "class_name": "WatchObject" },
+      // The bot: one instance per market, holding its positions and every decision it made.
+      { "name": "BondTrader", "class_name": "BondTrader" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "WatchObject", "BondTrader"] }],
+
+  // Replay: run the last few weeks of news through a changed threshold before trusting it.
+  "workflows": [{ "name": "bond-watches-replay", "binding": "REPLAY", "class_name": "ReplayWorkflow" }],
+
+  // Clef-flash for the cheap first look, Clairic for the extraction.
+  "ai": { "binding": "AI" },
+  "version_metadata": { "binding": "CF_VERSION_METADATA" }
+
+  // Secrets, set with `wrangler secret put`:
+  //   WATCHES_API_TOKEN       bearer token for the API, the dashboard and /bot/ledger
+  //   WATCHES_SIGNING_SECRET  root secret for signing outbound requests
+}
