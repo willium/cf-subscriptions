@@ -7,7 +7,7 @@ import type { WatchesEnv } from "./env";
 import { type PushedObservation, receivePush, receiveWebhook } from "./ingest";
 import { hydrate } from "./observations";
 import { deleteWatch, instantiate, savePlan, setStatus, sync } from "./registry";
-import { createReplay, getReplay, runReplay } from "./replay";
+import { createReplay, getReplay, type ReplayRequest, type ReplayRow, runReplay } from "./replay";
 import type { Runtime } from "./runtime";
 import { migrate } from "./schema";
 import {
@@ -332,13 +332,7 @@ export function api(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Context> {
 
   app.post("/v1/watches/:id/replay", async (c) => {
     const body = await c.req.json<{ from?: string; to?: string; version?: number; dryRun?: boolean }>().catch(() => ({}));
-    const replay = await createReplay(c.var.runtime, c.req.param("id"), body);
-    if (c.env.REPLAY) {
-      // Durable, a page per step: a long replay survives the Worker being restarted.
-      await c.env.REPLAY.create({ id: replay.id, params: { replayId: replay.id } });
-    } else {
-      c.executionCtx.waitUntil(runReplay(c.var.runtime, replay.id).catch(() => undefined));
-    }
+    const replay = await startReplay(c.var.runtime, c.executionCtx, c.req.param("id"), body);
     return c.json({ id: replay.id, status: replay.status }, 202);
   });
 
@@ -367,6 +361,18 @@ export function api(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Context> {
   });
 
   return app;
+}
+
+/** Records a replay and sets it going: as a Workflow where one is bound, otherwise in the background of this request. */
+export async function startReplay(runtime: Runtime, ctx: { waitUntil(promise: Promise<unknown>): void }, watch: string, request: ReplayRequest): Promise<ReplayRow> {
+  const replay = await createReplay(runtime, watch, request);
+  if (runtime.env.REPLAY) {
+    // Durable, a page per step: a long replay survives the Worker being restarted.
+    await runtime.env.REPLAY.create({ id: replay.id, params: { replayId: replay.id } });
+  } else {
+    ctx.waitUntil(runReplay(runtime, replay.id).catch(() => undefined));
+  }
+  return replay;
 }
 
 export interface FunnelStep {
