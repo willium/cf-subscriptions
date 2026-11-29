@@ -10,7 +10,7 @@ Sources → Observations → Watches → Events → Destinations
 
 An agent should spend nothing on reasoning while there is nothing to reason about, and start working as soon as there is.
 
-**Using it:** the [usage guide](packages/cf-watches/README.md) covers setting up a Worker, every source, step and destination, plans, templates, the client, and testing. The [example](examples/security/README.md) is a Worker you can deploy.
+**Using it:** the [usage guide](packages/cf-watches/README.md) covers setting up a Worker, every source, step and destination, plans, templates, the client, and testing. The [security example](examples/security/README.md) is a Worker you can deploy, and the [prediction market example](examples/prediction-market/README.md) is a small trading bot.
 
 This repository is a working implementation of that idea as a library, `cf-watches`, that turns one Worker into the whole platform. It is built only from Cloudflare products: Workers, Durable Objects, Queues, D1, R2, Workflows, Workers AI (Clef, Clairic, LLMs, embeddings), Vectorize, Browser Run, Email Routing, Analytics Engine and the Agents SDK.
 
@@ -318,4 +318,6 @@ packages/cf-watches/
   src/runtime/        polling, processing, delivery, replay, API, dashboard
   test/               the tests described above
 examples/security/    a deployable Worker: the security watch, a template, a Pi agent
+examples/prediction-market/
+                      a bot that trades a James Bond casting market on paper
 ```
