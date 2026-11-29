@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { assertPublicUrl } from "../core/ssrf";
 import type { DestinationSpec, QueueMessage } from "../core/types";
 import { canonical, errorMessage, nowIso, safeEqual, stableId, UserError } from "../core/util";
-import { attemptDelivery, webhookSecret } from "./deliver";
+import { attemptDelivery, RESERVED_BINDINGS, webhookSecret } from "./deliver";
 import type { WatchesEnv } from "./env";
 import { type PushedObservation, receivePush, receiveWebhook } from "./ingest";
 import { hydrate } from "./observations";
@@ -158,6 +158,7 @@ export function api(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Context> {
     if (!DESTINATION_TYPES.has(spec?.type) || typeof spec.config !== "object" || spec.config === null) throw new UserError("Invalid destination");
     if (spec.type === "webhook") assertPublicUrl(String(spec.config.url));
     else if (typeof spec.config.binding !== "string") throw new UserError("Invalid destination: a binding name is required");
+    else if (RESERVED_BINDINGS.has(spec.config.binding)) throw new UserError(`Invalid destination: "${spec.config.binding}" is one of Watches' own bindings`);
     const id = await stableId("dst", watch.id, "api", spec.type, canonical(spec.config));
     await c.env.DB.prepare("INSERT INTO destinations (id, watch_id, type, config, origin, created_at) VALUES (?, ?, ?, ?, 'api', ?) ON CONFLICT (id) DO NOTHING")
       .bind(id, watch.id, spec.type, JSON.stringify(spec.config), nowIso())
