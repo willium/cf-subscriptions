@@ -10,6 +10,8 @@ Sources → Observations → Watches → Events → Destinations
 
 An agent should spend nothing on reasoning while there is nothing to reason about, and start working as soon as there is.
 
+**Using it:** the [usage guide](packages/cf-watches/README.md) covers setting up a Worker, every source, step and destination, plans, templates, the client, and testing. The [example](examples/security/README.md) is a Worker you can deploy.
+
 This repository is a working implementation of that idea as a library, `cf-watches`, that turns one Worker into the whole platform. It is built only from Cloudflare products: Workers, Durable Objects, Queues, D1, R2, Workflows, Workers AI (Clef, Clairic, LLMs, embeddings), Vectorize, Browser Run, Email Routing, Analytics Engine and the Agents SDK.
 
 ## The whole Worker
@@ -262,7 +264,7 @@ wrangler deploy
 
 The database schema is applied by the Worker itself. Code-defined watches are registered by the cron within a minute of a deploy, or immediately with `curl -X POST https://<worker>/v1/sync -H "Authorization: Bearer $WATCHES_API_TOKEN"`.
 
-Then open the Worker's URL and sign in with the API token, or create a watch at runtime:
+Then open the Worker's URL and sign in with the API token, or create a watch at runtime. The [usage guide](packages/cf-watches/README.md) takes it from there.
 
 ```sh
 WATCHES_URL=https://<worker> WATCHES_API_TOKEN=... bun scripts/demo.ts
@@ -292,6 +294,7 @@ All under `/v1`, with `Authorization: Bearer <WATCHES_API_TOKEN>`. The `Watches`
 | `GET /v1/sources`, `GET /v1/sources/:id`, `POST /v1/sources/:id/poll` | |
 | `POST /v1/push/:type/:key` | Feed a custom, X or Gmail source |
 | `GET /v1/observations`, `GET /v1/observations/:id`, `.../content` | |
+| `GET /v1/operators/secret?url=` | The signing secret for a remote operator endpoint |
 | `POST /v1/sync`, `GET /v1/health` | |
 | `POST /in/webhook/:name` | Webhook ingestion. Authenticated per source, by signature. |
 
@@ -308,6 +311,7 @@ All under `/v1`, with `Authorization: Bearer <WATCHES_API_TOKEN>`. The `Watches`
 
 ```
 packages/cf-watches/
+  README.md           the usage guide
   src/index.ts        the SDK: Watch, Plan, Source, Destination, Clef, Clairic, Llm, Watches
   src/worker.ts       Watches.worker, SourceObject, WatchObject, ReplayWorkflow
   src/sdk/            sources, steps, plans and the management client
