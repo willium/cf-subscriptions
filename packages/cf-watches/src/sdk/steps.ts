@@ -362,22 +362,32 @@ export interface ChangedOptions<A> {
   readonly value?: (input: A) => unknown;
 }
 
-/** Passes an element only when its value differs from the last one seen for the same key. */
+/**
+ * Passes an element only when its value differs from the last one seen for the same key.
+ *
+ * Queues do not promise order, so "last" is decided by when each observation was made, not by
+ * when its run happened to execute: an observation older than the one already recorded is
+ * dropped instead of being allowed to overwrite it.
+ */
 export function changed<A>(options: ChangedOptions<A>): (input: A) => StepEffect<boolean> {
+  type Entry = { fingerprint: string; at: number };
+  type Output = { previous?: string; stale?: boolean };
   return (input) =>
     step("state", options.name, async (run) => {
       const key = `${run.scope}:changed:${options.name}:${options.key(input)}`;
       const fingerprint = canonical(options.value ? options.value(input) : input);
-      const previous = (await update<{ fingerprint: string; previous?: string }>(run, key, (current) => {
-        const value = { fingerprint, previous: current?.fingerprint };
-        return { value, output: value };
-      })) as { fingerprint: string; previous?: string } | undefined;
-      const pass = previous?.previous !== undefined && previous.previous !== fingerprint;
+      const at = Date.parse(run.observation.observedAt);
+      const result = (await update<Entry>(run, key, (current) => {
+        if (current && current.at > at) return { value: current, output: { stale: true } satisfies Output };
+        return { value: { fingerprint, at }, output: { previous: current?.fingerprint } satisfies Output };
+      })) as Output;
+      if (result.stale) return { pass: false, value: false, reason: "a newer observation was already processed" };
+      const pass = result.previous !== undefined && result.previous !== fingerprint;
       return {
         pass,
         value: pass,
-        reason: pass ? undefined : previous?.previous === undefined ? "first value seen" : "unchanged",
-        detail: pass ? { from: JSON.parse(previous!.previous!) } : undefined,
+        reason: pass ? undefined : result.previous === undefined ? "first value seen" : "unchanged",
+        detail: pass ? { from: JSON.parse(result.previous!) } : undefined,
       };
     }).pipe(Effect.map((r) => r.pass));
 }
