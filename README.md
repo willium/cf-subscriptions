@@ -208,7 +208,7 @@ yield* Watches.events("announcements", { cursor: lastSeen }).pipe(Stream.runForE
 
 - Every outbound URL, whether a source, a webhook or a remote operator, is checked before use: http or https only, no embedded credentials, no private, loopback or link-local addresses, no internal hostnames.
 - Outbound webhooks are signed with a key derived per destination from one root secret. Nothing is stored. Signatures cover a timestamp, so a captured request cannot be replayed later.
-- Inbound webhooks are verified per source (GitHub, Standard Webhooks, or a bearer token).
+- Inbound webhooks are verified per source (GitHub, Standard Webhooks, or a bearer token) when the source declares `verify`. A webhook source declared without it accepts any request.
 - Secrets never appear in a plan. Sources refer to them by the name of an environment variable.
 - The API and dashboard use one bearer token, compared in constant time. For anything shared, put the Worker behind Cloudflare Access.
 - Observed content is rendered as text in the dashboard and served as `text/plain` from the API.
@@ -267,6 +267,8 @@ Then open the Worker's URL and sign in with the API token, or create a watch at 
 ```sh
 WATCHES_URL=https://<worker> WATCHES_API_TOKEN=... bun scripts/demo.ts
 ```
+
+The example's queue consumer takes ten observations per invocation, and each one costs several D1 queries per watch, which fits the Workers Paid limits. On the Free plan, set `max_batch_size` to 1.
 
 Email needs a domain on the account with Email Routing pointed at the Worker. Vectorize and Browser Run are optional: without those bindings, semantic deduplication and rendered pages are skipped and everything else works.
 
