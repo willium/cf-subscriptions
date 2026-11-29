@@ -58,20 +58,31 @@ function worker(options: WorkerOptions = {}): ExportedHandler<WatchesEnv> {
 
     async queue(batch, env) {
       const runtime = runtimeFor(env);
-      // Messages are independent. One that fails is retried alone, with a growing delay.
-      await Promise.all(
-        batch.messages.map(async (message) => {
-          const body = message.body as QueueMessage;
-          try {
-            if (body.t === "observe") await processObservation(runtime, body.observationId);
-            else if (body.t === "deliver") await attemptDelivery(runtime, body.deliveryId);
-            message.ack();
-          } catch (error) {
-            log("warn", "queue message failed", { body, attempts: message.attempts, error: errorMessage(error) });
-            message.retry({ delaySeconds: Math.min(300, 2 ** message.attempts) });
-          }
-        }),
-      );
+      const settle = async (message: Message, work: () => Promise<unknown>) => {
+        try {
+          await work();
+          message.ack();
+        } catch (error) {
+          // One message that fails is retried alone, with a growing delay.
+          log("warn", "queue message failed", { body: message.body, attempts: message.attempts, error: errorMessage(error) });
+          message.retry({ delaySeconds: Math.min(300, 2 ** message.attempts) });
+        }
+      };
+      const observed: Array<Message> = [];
+      const deliveries: Array<Promise<void>> = [];
+      for (const message of batch.messages) {
+        const body = message.body as QueueMessage;
+        if (body.t === "deliver") deliveries.push(settle(message, () => attemptDelivery(runtime, body.deliveryId)));
+        else observed.push(message);
+      }
+      // Observations in a batch are taken in the order they arrived, so steps that keep state see
+      // them in sequence. The watches consuming each one still run concurrently. For strict
+      // ordering across batches as well, set the consumer's max_concurrency to 1.
+      for (const message of observed) {
+        const body = message.body as QueueMessage & { t: "observe" };
+        await settle(message, () => processObservation(runtime, body.observationId));
+      }
+      await Promise.all(deliveries);
     },
 
     async email(message, env) {
