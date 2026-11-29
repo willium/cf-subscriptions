@@ -2,6 +2,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import type { QueueMessage } from "./core/types";
 import { errorMessage } from "./core/util";
 import { api, expire, reconcile } from "./runtime/api";
+import { dashboard } from "./runtime/dashboard";
 import { attemptDelivery } from "./runtime/deliver";
 import { log, type WatchesEnv } from "./runtime/env";
 import { receiveEmail } from "./runtime/ingest";
@@ -40,7 +41,7 @@ let installed: { readonly registry: Registry; readonly options: WorkerOptions } 
  *   export default Watches.worker({ watches: [security] });
  *   export { SourceObject, WatchObject, ReplayWorkflow } from "cf-watches/worker";
  *
- * `fetch` serves the API and webhook ingestion, `queue` processes observations and retries
+ * `fetch` serves the API, the dashboard and webhook ingestion, `queue` processes observations and retries
  * deliveries, `email` receives mail, and `scheduled` repairs anything an interruption left behind.
  */
 function worker(options: WorkerOptions = {}): ExportedHandler<WatchesEnv> {
@@ -51,10 +52,15 @@ function worker(options: WorkerOptions = {}): ExportedHandler<WatchesEnv> {
   };
   installed = { registry, options };
   const runtimeFor = (env: WatchesEnv): Runtime => makeRuntime(env, registry, options);
-  const app = api(runtimeFor);
+  const management = api(runtimeFor);
+  const pages = dashboard(runtimeFor);
 
   return {
-    fetch: (request, env, ctx) => app.fetch(request, env, ctx),
+    fetch(request, env, ctx) {
+      const { pathname } = new URL(request.url);
+      const app = pathname.startsWith("/v1/") || pathname.startsWith("/in/") ? management : pages;
+      return app.fetch(request, env, ctx);
+    },
 
     async queue(batch, env) {
       const runtime = runtimeFor(env);
