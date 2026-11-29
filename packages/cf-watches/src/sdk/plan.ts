@@ -119,7 +119,7 @@ export const Where = {
 // ---------------------------------------------------------------------------------------------
 
 const OPS = new Set(["deduplicate", "extract", "filter", "decide", "generate", "map", "changed", "count"]);
-const SOURCE_TYPES = new Set(["web", "rss", "api", "email", "webhook", "x", "gmail", "custom"]);
+const SOURCE_TYPES = new Set(["web", "rss", "api", "email", "webhook", "custom"]);
 
 export function validatePlan(input: unknown): Plan {
   const fail = (message: string): never => {

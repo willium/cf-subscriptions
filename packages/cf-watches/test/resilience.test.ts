@@ -28,7 +28,7 @@ it("keeps delivering to healthy destinations and retries the unreachable one wit
   await call("POST", "/v1/watches/outage/destinations", Destination.webhook("https://down.example.com/hook"));
   await call("POST", "/v1/watches/outage/destinations", Destination.webhook("https://up.example.com/hook"));
 
-  await call("POST", "/v1/push/custom/outage-feed", { body: "something happened" });
+  await call("POST", "/v1/push/outage-feed", { body: "something happened" });
 
   const failed = await eventually(async () => {
     const { deliveries } = (await call("GET", "/v1/deliveries?watch=outage")).body;
@@ -61,7 +61,7 @@ it("gives up on a destination that never recovers, and says so", async () => {
   network({ "https://gone.example.com/": () => new Response("gone", { status: 410 }) });
   await call("POST", "/v1/watches", { name: "dead-letter", plan: Plan.from(Source.custom({ name: "dead-feed" })) });
   await call("POST", "/v1/watches/dead-letter/destinations", Destination.webhook("https://gone.example.com/hook"));
-  await call("POST", "/v1/push/custom/dead-feed", { body: "undeliverable" });
+  await call("POST", "/v1/push/dead-feed", { body: "undeliverable" });
 
   const delivery = await eventually(async () => {
     const [d] = (await call("GET", "/v1/deliveries?watch=dead-letter")).body.deliveries;
@@ -138,7 +138,7 @@ it("re-runs an observation whose processing was interrupted", async () => {
   const net = network({ "https://hooks.example.com/": () => new Response("ok") });
   await call("POST", "/v1/watches", { name: "stuck", plan: Plan.from(Source.custom({ name: "stuck-feed" })) });
   await call("POST", "/v1/watches/stuck/destinations", Destination.webhook("https://hooks.example.com/stuck"));
-  const pushed = await call("POST", "/v1/push/custom/stuck-feed", { body: "processed twice, delivered once per attempt" });
+  const pushed = await call("POST", "/v1/push/stuck-feed", { body: "processed twice, delivered once per attempt" });
   await eventually(() => expect(net.to("https://hooks.example.com/")).toHaveLength(1));
 
   // The state a consumer leaves if it dies mid-run: the run is claimed and never finished.

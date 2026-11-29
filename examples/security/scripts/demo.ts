@@ -53,7 +53,7 @@ const program = Effect.gen(function* () {
 
   const pushed: Array<string> = [];
   for (const body of stories) {
-    const result = yield* Watches.push("custom", "newswire", { body });
+    const result = yield* Watches.push("newswire", { body });
     pushed.push(result.observationIds[0]!);
   }
   console.log(`pushed ${stories.length} stories, one of them twice`);

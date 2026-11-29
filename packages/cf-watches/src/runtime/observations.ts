@@ -1,7 +1,7 @@
 import type { MatchConfig, Observation, QueueMessage } from "../core/types";
 import { evaluate, nowIso, sha256, stableId } from "../core/util";
 import type { WatchesEnv } from "./env";
-import { EMAIL, FEED_ENTRY, htmlToText, parseEmail, POST, stripTags } from "./parse";
+import { EMAIL, FEED_ENTRY, htmlToText, parseEmail, stripTags } from "./parse";
 import { envelope, type ObservationRow } from "./store";
 
 /** Larger bodies are cut. A watch reads text, and a megabyte of it is already more than a model takes. */
@@ -70,10 +70,6 @@ export async function hydrate(env: WatchesEnv, row: ObservationRow): Promise<Obs
     const body = stripTags(entry.content ?? entry.summary);
     return { ...base, data: entry, text: [entry.title, entry.author ? `By ${entry.author}` : "", body].filter(Boolean).join("\n") };
   }
-  if (type === POST) {
-    const post = JSON.parse(raw) as { author?: string; text?: string };
-    return { ...base, data: post, text: `@${post.author ?? "unknown"}: ${post.text ?? ""}` };
-  }
   if (type === EMAIL) {
     const email = await parseEmail(raw);
     return { ...base, data: email, text: `From: ${email.from}\nSubject: ${email.subject}\n\n${email.text}` };
@@ -105,17 +101,16 @@ export interface MatchResult {
 /** Applies the cheap, deterministic conditions a watch placed on a source. */
 export async function applyMatch(observation: Observation, match: MatchConfig | undefined): Promise<MatchResult> {
   if (!match) return { matched: true, observation };
-  const metadata = observation.metadata as { from?: string; author?: string; subject?: string; isRepost?: boolean };
+  const metadata = observation.metadata as { from?: string; subject?: string };
   const lower = (s: unknown) => String(s ?? "").toLowerCase();
 
   if (match.from) {
-    const sender = lower(metadata.from ?? metadata.author);
+    const sender = lower(metadata.from);
     if (!match.from.some((allowed) => lower(allowed) === sender)) return { matched: false, reason: "sender not matched", observation };
   }
   if (match.subject?.contains && !lower(metadata.subject).includes(lower(match.subject.contains))) {
     return { matched: false, reason: "subject not matched", observation };
   }
-  if (match.excludeReposts && metadata.isRepost) return { matched: false, reason: "repost", observation };
 
   let seen = observation;
   let selectionHash: string | undefined;

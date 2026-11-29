@@ -142,9 +142,9 @@ export const Watches = {
   label: (watch: string, observationId: string, relevant: boolean): Call<unknown> =>
     call("PUT", `/v1/watches/${encodeURIComponent(watch)}/labels/${encodeURIComponent(observationId)}`, { relevant }),
 
-  /** Feeds a `Source.custom`, `Source.x` or `Source.gmail` from outside. */
-  push: (type: "custom" | "x" | "gmail", key: string, observation: PushedObservation): Call<{ observationIds: ReadonlyArray<string> }> =>
-    call("POST", `/v1/push/${type}/${encodeURIComponent(key)}`, observation),
+  /** Feeds a `Source.custom` by name. */
+  push: (name: string, observation: PushedObservation): Call<{ observationIds: ReadonlyArray<string> }> =>
+    call("POST", `/v1/push/${encodeURIComponent(name)}`, observation),
 
   /** The secret a remote operator endpoint verifies Watches' requests with. One per origin. */
   operatorSecret: (url: string): Call<{ origin: string; secret: string }> => call("GET", `/v1/operators/secret?url=${encodeURIComponent(url)}`),

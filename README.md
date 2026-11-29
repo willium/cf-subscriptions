@@ -141,7 +141,7 @@ Pi's `submit` returns once the input is durably stored and before any model runs
 | Part | Built on | What it does |
 |---|---|---|
 | Source poller | Durable Object, alarms | One per distinct source. Holds the HTTP cursor, fingerprints of what it has seen, backoff, and an outbox. |
-| Push ingestion | Worker `fetch` and `email` | Webhooks (signature-verified), Email Routing, and a push API for connectors outside Cloudflare. |
+| Push ingestion | Worker `fetch` and `email` | Webhooks (signature-verified), Email Routing, and a push API for custom sources. |
 | Observations | R2 and D1 | Raw content in R2; an envelope with a content hash in D1. |
 | Processing | One Queue | No batching delay. The consumer finds the watches consuming a source in one indexed query. |
 | Watch runtime | Effect, in the Worker | Runs each watch's stream on one observation and records a trace of every step. |
@@ -224,7 +224,7 @@ Everything below "tested" runs in the real Workers runtime (workerd, through Clo
 
 - The spec's three architecture tests: two watches sharing one source with different rules and destinations; changing a watch at runtime and replaying history through it with nothing delivered; and no event lost across a destination outage, a failing source, an interrupted hand-off and an interrupted run.
 - Code-defined watches, plans, templates, registered and remote operators.
-- RSS, web pages with selectors, pushed sources, inbound email, signed inbound webhooks.
+- RSS, web pages with selectors, custom sources, inbound email, signed inbound webhooks.
 - Deduplication with corroboration, durable step state, retries from checkpoints, dead deliveries.
 - Live event streams with cursors, the dashboard, authentication and URL checks.
 
@@ -235,7 +235,7 @@ Everything below "tested" runs in the real Workers runtime (workerd, through Clo
 - Browser Run (`render: true`), Analytics Engine writes, and the Pi agent in the example, which type-checks against the installed Pi packages and bundles but has not handled a real event.
 - Deployment itself. Nothing in this repository has been deployed yet.
 
-**Stubbed because it is outside Cloudflare:** X and Gmail. `Source.x` and `Source.gmail` are real declarations with real matching, and observations for them arrive through `POST /v1/push/x/<account>`. The connector that calls that endpoint is yours to run. `Source.custom` is the same mechanism for anything else.
+**Left to you because it is outside Cloudflare:** sources Cloudflare cannot acquire itself, such as X, a Gmail mailbox, or a browser on your own machine. Watches has no API wrappers for services like these and does not intend to. Each is a `Source.custom` that your own connector pushes to through `POST /v1/push/<name>`; from there it is matched, processed and replayed like any other source.
 
 **Not built:** multi-tenancy (there is one account and one API token), quotas, custom model training, and adaptive polling.
 
@@ -292,7 +292,7 @@ All under `/v1`, with `Authorization: Bearer <WATCHES_API_TOKEN>`. The `Watches`
 | `POST /v1/watches/:id/replay`, `GET /v1/replays/:id` | |
 | `PUT /v1/watches/:id/labels/:observation` | Label an observation relevant or not |
 | `GET /v1/sources`, `GET /v1/sources/:id`, `POST /v1/sources/:id/poll` | |
-| `POST /v1/push/:type/:key` | Feed a custom, X or Gmail source |
+| `POST /v1/push/:name` | Feed a custom source |
 | `GET /v1/observations`, `GET /v1/observations/:id`, `.../content` | |
 | `GET /v1/operators/secret?url=` | The signing secret for a remote operator endpoint |
 | `POST /v1/sync`, `GET /v1/health` | |

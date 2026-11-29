@@ -2,11 +2,11 @@ import { verifySignature } from "../core/sign";
 import { hex, hmacSha256, safeEqual, sha256 } from "../core/util";
 import { binding, log, type WatchesEnv } from "./env";
 import { recordObservation } from "./observations";
-import { EMAIL, parseEmail, POST } from "./parse";
+import { EMAIL, parseEmail } from "./parse";
 import { migrate } from "./schema";
 import type { SourceRow } from "./store";
 
-/** Push ingestion: webhooks, email, and anything a connector outside Cloudflare sends in. */
+/** Push ingestion: webhooks, email, and custom sources. */
 
 const MAX_WEBHOOK_BYTES = 1_000_000;
 /** Request headers worth keeping as metadata. Never credentials. */
@@ -113,43 +113,33 @@ export interface PushedObservation {
   readonly json?: unknown;
   readonly url?: string;
   readonly publishedAt?: string;
+  /** Anything worth keeping beside the content. `from` and `subject` are what `match` checks. */
   readonly metadata?: Record<string, unknown>;
 }
 
-const PUSH_KEYS: Record<string, string> = { custom: "name", x: "account", gmail: "account" };
-
 /**
- * `POST /v1/push/<type>/<key>`. How a connector outside Cloudflare (an X poller, a Gmail push
- * subscriber, your own adapter) feeds a declared source. The watch does not know the difference.
+ * `POST /v1/push/<name>`. How anything outside Cloudflare feeds a custom source: a connector
+ * for some service's API, a browser on your own machine, a script. The watch does not know
+ * the difference between this and a source Watches polls itself.
  */
-export async function receivePush(env: WatchesEnv, type: string, key: string, input: PushedObservation): Promise<Response> {
-  const field = PUSH_KEYS[type];
-  if (!field) return Response.json({ error: `Observations cannot be pushed to "${type}" sources` }, { status: 400 });
-  // Accounts are stored lower-cased. A custom source keeps the name it was declared with.
-  const sources = await sourcesNamed(env, type, field, type === "custom" ? key : key.toLowerCase());
-  if (sources.length === 0) return Response.json({ error: `No watch consumes ${type} source "${key}"` }, { status: 404 });
+export async function receivePush(env: WatchesEnv, name: string, input: PushedObservation): Promise<Response> {
+  const sources = await sourcesNamed(env, "custom", "name", name);
+  if (sources.length === 0) return Response.json({ error: `No watch consumes a custom source named "${name}"` }, { status: 404 });
 
   const isJson = input.json !== undefined;
   const body = isJson ? JSON.stringify(input.json) : input.body;
   if (typeof body !== "string" || body === "") return Response.json({ error: "Provide body or json" }, { status: 400 });
 
-  const fields = isJson && input.json && typeof input.json === "object" ? (input.json as Record<string, unknown>) : {};
-  const derived: Record<string, unknown> =
-    type === "x"
-      ? { author: String(fields.author ?? "").toLowerCase(), isRepost: Boolean(fields.isRepost) }
-      : type === "gmail" && isJson
-        ? { from: String(fields.from ?? "").toLowerCase(), subject: fields.subject }
-        : {};
   const accepted: Array<string> = [];
   for (const source of sources) {
     const { id } = await recordObservation(env, {
       sourceId: source.id,
       itemKey: input.itemKey ?? (await sha256(body)),
-      contentType: input.contentType ?? (type === "x" ? POST : isJson ? "application/json" : type === "gmail" ? EMAIL : "text/plain"),
+      contentType: input.contentType ?? (isJson ? "application/json" : "text/plain"),
       body,
       url: input.url,
       publishedAt: input.publishedAt,
-      metadata: { ...derived, ...input.metadata },
+      metadata: input.metadata,
     });
     accepted.push(id);
   }

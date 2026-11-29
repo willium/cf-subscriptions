@@ -42,8 +42,8 @@ it("shows a watch's pipeline, its runs step by step, and what was delivered", as
   expect(empty.html).toContain("Nothing emitted yet.");
   expect(empty.html).toContain("nothing has reached it");
 
-  await call("POST", "/v1/push/custom/inspect", { body: "keep this <script>alert(1)</script>" });
-  await call("POST", "/v1/push/custom/inspect", { body: "drop this" });
+  await call("POST", "/v1/push/inspect", { body: "keep this <script>alert(1)</script>" });
+  await call("POST", "/v1/push/inspect", { body: "drop this" });
   const runs = await eventually(async () => {
     const all = (await call("GET", "/v1/watches/inspected/runs")).body.runs;
     expect(all.filter((r: any) => r.status !== "running")).toHaveLength(2);
@@ -82,6 +82,6 @@ it("shows a watch's pipeline, its runs step by step, and what was delivered", as
 
   for (const path of ["/sources", "/deliveries", "/deliveries?status=dead"]) expect((await page(path)).status, path).toBe(200);
   const source = (await call("GET", "/v1/sources")).body.sources[0];
-  expect((await page(`/sources/${source.id}`)).html).toContain("/v1/push/custom/inspect");
+  expect((await page(`/sources/${source.id}`)).html).toContain("/v1/push/inspect");
   expect((await page("/watches/nope")).status).toBe(404);
 });

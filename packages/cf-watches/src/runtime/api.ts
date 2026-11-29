@@ -297,7 +297,7 @@ export function api(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Context> {
     return c.json(await c.env.SOURCE.getByName(source.id).pollNow());
   });
 
-  app.post("/v1/push/:type/:key", async (c) => receivePush(c.env, c.req.param("type"), c.req.param("key"), await c.req.json<PushedObservation>()));
+  app.post("/v1/push/:name", async (c) => receivePush(c.env, c.req.param("name"), await c.req.json<PushedObservation>()));
 
   app.get("/v1/observations", async (c) => {
     const source = c.req.query("source");

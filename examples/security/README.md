@@ -5,7 +5,7 @@ A deployable Worker built on [`cf-watches`](../../packages/cf-watches): the spec
 | File | What it shows |
 |---|---|
 | [`src/index.ts`](src/index.ts) | The whole Worker: `Watches.worker({ watches, templates, operators })` |
-| [`src/watches/security.ts`](src/watches/security.ts) | A code-defined watch over an API, feeds, a page, email, a webhook and X, through Clairic and Clef, to an agent |
+| [`src/watches/security.ts`](src/watches/security.ts) | A code-defined watch over an API, feeds, a page, email, a webhook and a custom source, through Clairic and Clef, to an agent |
 | [`src/watches/monitor.ts`](src/watches/monitor.ts) | A template: deployed once, instantiated with data through the API |
 | [`src/agent.ts`](src/agent.ts) | A Pi Durable harness with the one method a watch calls to hand it work |
 | [`src/dependencies.ts`](src/dependencies.ts) | The deterministic check that runs before any decision model |
@@ -17,7 +17,7 @@ A deployable Worker built on [`cf-watches`](../../packages/cf-watches): the spec
 Edit [`src/watches/security.ts`](src/watches/security.ts):
 
 - `Source.email({ inbox })` is `security@watches.example`. Change it to an address on a domain you have pointed at this Worker with Email Routing, or remove the source.
-- `Source.x({ accounts })` only receives what you push to `/v1/push/x/<account>`. Remove it if you have no connector.
+- `Source.custom({ name: "researchers" })` only receives what you push to `/v1/push/researchers`. Remove it if you have nothing to feed it.
 - The dependency list in [`src/dependencies.ts`](src/dependencies.ts) is written out by hand. Replace it with your own.
 
 ## Deploy
@@ -52,9 +52,9 @@ curl -X POST https://<worker>/v1/templates/topic-monitor/instances \
   -d '{ "name": "cloudflare-launches", "input": { "pages": [], "feeds": ["https://blog.cloudflare.com/rss/"], "question": "Does this announce a new product?" } }'
 
 # Something for the security watch to find
-curl -X POST https://<worker>/v1/push/x/taviso \
+curl -X POST https://<worker>/v1/push/researchers \
   -H "Authorization: Bearer $WATCHES_API_TOKEN" -H "content-type: application/json" \
-  -d '{ "json": { "author": "taviso", "text": "New vulnerability: RCE in express before 5.2.1 via crafted query strings" } }'
+  -d '{ "json": { "author": "a-researcher", "text": "New vulnerability: RCE in express before 5.2.1 via crafted query strings" } }'
 ```
 
 ## Status

@@ -22,7 +22,7 @@ it("changes a watch without a deploy and replays history through the new version
 
   const stories = ["Acme raises its price by 10%", "Acme opens a new office", "Acme announces a product launch", "Price cuts across the Acme range"];
   const ids: Array<string> = [];
-  for (const body of stories) ids.push((await call("POST", "/v1/push/custom/newsroom", { body })).body.observationIds[0]);
+  for (const body of stories) ids.push((await call("POST", "/v1/push/newsroom", { body })).body.observationIds[0]);
 
   await eventually(async () => {
     const runs = (await call("GET", "/v1/watches/announcements/runs")).body.runs;
@@ -81,6 +81,6 @@ it("changes a watch without a deploy and replays history through the new version
   expect(live.status).toBe(400);
 
   // New observations are processed by the new version.
-  await call("POST", "/v1/push/custom/newsroom", { body: "Another launch from Acme" });
+  await call("POST", "/v1/push/newsroom", { body: "Another launch from Acme" });
   await eventually(() => expect(net.to("https://hooks.example.com/")).toHaveLength(3));
 });

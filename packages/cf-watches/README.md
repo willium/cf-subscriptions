@@ -110,6 +110,8 @@ Changing a code-defined watch means deploying. Each deploy becomes a new version
 
 Each `Source.*` call returns a stream of observations. Polled sources share one poller per distinct source, however many watches use it, at the fastest cadence any of them asks for.
 
+The built-in sources are the ones Cloudflare can acquire itself. Everything else is a [custom source](#feeding-a-source-from-outside) that something of yours pushes to, so there are no per-service API wrappers in the library.
+
 | Source | An observation is | Options |
 |---|---|---|
 | `Source.web` | A change to a page's readable text | `url` or `urls`, `every`, `render`, `headers`, `match` |
@@ -117,8 +119,7 @@ Each `Source.*` call returns a stream of observations. Polled sources share one 
 | `Source.api` | A new item, or a change to the whole response | `url`, `method`, `headers`, `body`, `items`, `key`, `every`, `backfill`, `match` |
 | `Source.email` | A message delivered by Email Routing | `inbox`, `match` |
 | `Source.webhook` | A request to `/in/webhook/<name>` | `name`, `verify`, `match` |
-| `Source.custom` | Whatever you push | `name`, `match` |
-| `Source.x`, `Source.gmail` | A post, a message; pushed by your own connector | `accounts` / `account`, `match` |
+| `Source.custom` | Whatever you push to `/v1/push/<name>` | `name`, `match` |
 
 ```ts
 Source.web({
@@ -155,11 +156,10 @@ The first time a polled source is checked, what is already there is taken as the
 
 | Key | Keeps observations where |
 |---|---|
-| `from` | The sender (email) or author (posts) is in the list |
+| `from` | `metadata.from` is in the list. Set for email; set it yourself when pushing. |
 | `subject.contains` | The subject contains the text |
 | `contains` | The text contains any of the given strings |
 | `selector` | The page has content matching the CSS selector, and that content changed |
-| `excludeReposts` | The post is not a repost |
 | `where` | A [condition](#conditions-as-data) on the observation holds |
 
 ### What an observation looks like
@@ -392,7 +392,7 @@ From another Worker, pass a service binding's fetch so the call never leaves Clo
 | `Watches.events(watch, { cursor })` | A `Stream` of events: history after the cursor, then live |
 | `Watches.replay(watch, { from, to, version })`, `Watches.replayStatus(id)` | |
 | `Watches.label(watch, observationId, relevant)` | |
-| `Watches.push(type, key, observation)` | Feed a custom, X or Gmail source |
+| `Watches.push(name, observation)` | Feed a custom source |
 | `Watches.operatorSecret(url)` | The signing secret for a remote operator |
 | `Watches.sync()` | Register code-defined watches after a deploy |
 
@@ -445,25 +445,46 @@ export default {
 
 ## Feeding a source from outside
 
-`Source.custom`, `Source.x` and `Source.gmail` have no poller. Something else pushes observations in, and the watch does not know the difference.
+A custom source has no poller. Something of yours pushes observations in, and the watch does not know the difference. This is how anything Cloudflare cannot acquire itself gets in: a social network's API, a mailbox behind OAuth, a browser on your own machine.
+
+Declare it with the shape of what you will push, and match on that shape:
+
+```ts
+Source.custom<{ author: string; text: string; isRepost?: boolean }>({
+  name: "researchers",
+  match: { contains: ["vulnerability", "CVE-"], where: Where.field("data.isRepost").ne(true) },
+})
+```
+
+Then push to it by name:
 
 ```sh
-curl -X POST https://<worker>/v1/push/custom/newsroom \
+curl -X POST https://<worker>/v1/push/researchers \
   -H "Authorization: Bearer $WATCHES_API_TOKEN" -H "content-type: application/json" \
-  -d '{ "body": "Acme announces a new region", "url": "https://example.com/1", "itemKey": "story-1" }'
+  -d '{ "json": { "author": "researcher1", "text": "New vulnerability in libfoo" }, "itemKey": "post-123" }'
+```
 
-curl -X POST https://<worker>/v1/push/x/researcher1 \
-  -H "Authorization: Bearer $WATCHES_API_TOKEN" -H "content-type: application/json" \
-  -d '{ "json": { "author": "researcher1", "text": "New vulnerability in libfoo", "isRepost": false } }'
+A browser you run yourself is the same thing. Push the page it rendered as HTML, and selectors work as they do for `Source.web`:
+
+```ts
+// On your own machine, on whatever schedule you like.
+const page = await browser.newPage();
+await page.goto(url);
+await fetch(`${WATCHES_URL}/v1/push/my-browser`, {
+  method: "POST",
+  headers: { authorization: `Bearer ${WATCHES_API_TOKEN}`, "content-type": "application/json" },
+  body: JSON.stringify({ itemKey: url, url, contentType: "text/html", body: await page.content() }),
+});
 ```
 
 | Field | |
 |---|---|
 | `body` or `json` | The content: raw text, or a JSON value. One is required. |
 | `itemKey` | What identifies the item at its source. Defaults to a hash of the content, so pushing the same content twice is one observation. |
-| `contentType`, `url`, `publishedAt`, `metadata` | Optional |
+| `contentType` | Defaults to `application/json` for `json` and `text/plain` for `body`. Use `text/html` for a page. |
+| `url`, `publishedAt`, `metadata` | Optional. `metadata.from` and `metadata.subject` are what `match.from` and `match.subject` check. |
 
-The key in the path is the `name` given to `Source.custom`, or the account for X and Gmail. Pushing to a source no watch declares is a 404.
+Pushing to a name no watch declares is a 404. Watches cannot tell when whatever feeds a custom source has stopped: with no schedule there is nothing to go stale. If you want it scheduled, backed off and health-checked, put an HTTP endpoint in front of your connector and declare it as `Source.api` or `Source.web` instead.
 
 Webhooks from third parties go to `POST /in/webhook/<name>` with no bearer token; declare `verify` on the source so they are authenticated by signature.
 

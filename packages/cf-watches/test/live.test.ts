@@ -17,15 +17,15 @@ it("streams a watch's events live, and catches a late subscriber up from a curso
   expect(created.version).toBe(1);
 
   // Emitted with nobody connected. The watch does not need a listener to run.
-  await Effect.runPromise(Watches.push("custom", "ticker", { body: "one" }).pipe(Effect.provide(client)));
+  await Effect.runPromise(Watches.push("ticker", { body: "one" }).pipe(Effect.provide(client)));
 
   const collected = Effect.runPromise(
     Watches.events<{ text: string }>("ticker").pipe(Stream.take(3), Stream.runCollect, Effect.provide(client)),
   );
   // Give the subscription a moment to connect, then emit two more.
   await new Promise((r) => setTimeout(r, 300));
-  await call("POST", "/v1/push/custom/ticker", { body: "two" });
-  await call("POST", "/v1/push/custom/ticker", { body: "three" });
+  await call("POST", "/v1/push/ticker", { body: "two" });
+  await call("POST", "/v1/push/ticker", { body: "three" });
 
   const events = await collected;
   expect(events.map((e) => e.data.text).sort()).toEqual(["one", "three", "two"]);
@@ -50,12 +50,12 @@ it("pushes events over a WebSocket, and announces when an event gains evidence",
   socket.accept();
   socket.addEventListener("message", (event) => void messages.push(JSON.parse(event.data as string)));
 
-  const first = await call("POST", "/v1/push/custom/wire", { json: { story: "harbour-fire", outlet: "wire" } });
+  const first = await call("POST", "/v1/push/wire", { json: { story: "harbour-fire", outlet: "wire" } });
   await eventually(() => expect(messages).toHaveLength(1));
   expect(messages[0]).toMatchObject({ type: "event", event: { observationIds: first.body.observationIds } });
 
   // A second outlet reports the same story. Nothing new is emitted; the first event is updated.
-  const second = await call("POST", "/v1/push/custom/wire", { json: { story: "harbour-fire", outlet: "daily" } });
+  const second = await call("POST", "/v1/push/wire", { json: { story: "harbour-fire", outlet: "daily" } });
   await eventually(() => expect(messages).toHaveLength(2));
   expect(messages[1].type).toBe("event.updated");
   expect(messages[1].seq).toBe(messages[0].seq);

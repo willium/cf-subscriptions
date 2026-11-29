@@ -1,5 +1,5 @@
 import { Schema, Stream } from "effect";
-import { Clairic, Clef, Destination, Source, Watch } from "cf-watches";
+import { Clairic, Clef, Destination, Source, Watch, Where } from "cf-watches";
 import { affectsOurDependencies } from "../dependencies";
 
 /** What Clairic is asked to pull out of each advisory, post, page change or email. */
@@ -52,10 +52,14 @@ export default Watch.define("software-security", {
       // GitHub repository webhooks, verified with the shared secret.
       Source.webhook({ name: "github", verify: { scheme: "github", secret: "GITHUB_WEBHOOK_SECRET" } }),
 
-      // Outside Cloudflare: declared here, fed by whatever connector you run. See README.
-      Source.x({
-        accounts: ["taviso", "GossiTheDog"],
-        match: { contains: ["vulnerability", "compromised", "RCE", "CVE-"], excludeReposts: true },
+      // Anything Cloudflare cannot acquire itself is a custom source that something pushes to:
+      // here, posts from security researchers, sent in by a connector you run. See the README.
+      Source.custom<{ author: string; text: string; isRepost?: boolean }>({
+        name: "researchers",
+        match: {
+          contains: ["vulnerability", "compromised", "RCE", "CVE-"],
+          where: Where.field("data.isRepost").ne(true),
+        },
       }),
     ],
     { concurrency: "unbounded" },
