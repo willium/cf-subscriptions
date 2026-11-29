@@ -1,0 +1,134 @@
+/**
+ * The vocabulary of Watches:
+ *
+ *   Sources → Observations → Watches → Events → Destinations
+ *
+ * A Run is the record of one observation going through one watch version.
+ */
+
+export type SourceType = "web" | "rss" | "api" | "email" | "webhook" | "x" | "gmail" | "custom";
+
+/** Source types the platform polls on a schedule. Everything else is pushed in. */
+export const POLLED: ReadonlySet<SourceType> = new Set(["web", "rss", "api"]);
+
+/** Source types that need a connector outside Cloudflare. Declared and stored, fed through the push API. */
+export const EXTERNAL: ReadonlySet<SourceType> = new Set(["x", "gmail"]);
+
+/** Where information comes from. Everything in `config` is part of the source's identity. */
+export interface SourceSpec {
+  readonly type: SourceType;
+  readonly config: Readonly<Record<string, unknown>>;
+}
+
+/** Which subset of a source a watch wants. Belongs to the source–watch relationship, not the source. */
+export interface MatchConfig {
+  /** Sender allow-list (email) or author allow-list (posts). Case-insensitive. */
+  readonly from?: ReadonlyArray<string>;
+  readonly subject?: { readonly contains?: string };
+  /** Keep observations whose text contains any of these. Case-insensitive. */
+  readonly contains?: string | ReadonlyArray<string>;
+  /** CSS selector. Only the matching part of a page is read, and only changes to it count. */
+  readonly selector?: string;
+  readonly excludeReposts?: boolean;
+  readonly where?: Predicate;
+}
+
+/** One source as consumed by one watch. */
+export interface SourceDecl {
+  readonly spec: SourceSpec;
+  readonly match?: MatchConfig;
+  /** How often this watch wants the source checked. The shared poller runs at the fastest cadence asked for. */
+  readonly everyMs?: number;
+  /** For feeds: how many existing items to emit the first time the source is seen. */
+  readonly backfill?: number;
+}
+
+/** A deterministic condition over a value, expressed as data so it can live in a plan. */
+export type Predicate =
+  | { readonly all: ReadonlyArray<Predicate> }
+  | { readonly any: ReadonlyArray<Predicate> }
+  | { readonly not: Predicate }
+  | {
+      readonly path: string;
+      readonly op: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "contains" | "matches" | "in" | "exists";
+      readonly value?: unknown;
+    };
+
+/** The common envelope every source produces. Content lives in R2; this is the reference to it. */
+export interface ObservationEnvelope {
+  readonly id: string;
+  readonly sourceId: string;
+  readonly observedAt: string;
+  readonly publishedAt?: string;
+  readonly contentType: string;
+  readonly contentRef: string;
+  readonly contentHash: string;
+  readonly url?: string;
+  /** The observation this one revises, when the source can tell. */
+  readonly previousId?: string;
+  readonly metadata: Readonly<Record<string, unknown>>;
+}
+
+/** An observation as a watch sees it: the envelope plus its parsed content. */
+export interface Observation<T = unknown> extends ObservationEnvelope {
+  /** Plain-text rendering, used by models and text matching. */
+  readonly text: string;
+  /** Deterministically parsed content: a feed item, a JSON body, an email, a page. */
+  readonly data: T;
+}
+
+export interface Decision {
+  /** Not necessarily a calibrated probability. */
+  readonly score: number;
+  readonly label?: string;
+  readonly reason?: string;
+}
+
+/** What a watch emits. */
+export interface WatchEvent<A = unknown> {
+  readonly id: string;
+  readonly watchId: string;
+  readonly watchVersion: number;
+  readonly createdAt: string;
+  readonly observationIds: ReadonlyArray<string>;
+  readonly data: A;
+  readonly decision?: Decision;
+}
+
+export type RunStatus =
+  /** Claimed by a consumer and not yet finished. */
+  | "running"
+  /** At least one event came out. */
+  | "emitted"
+  /** A step legitimately decided there was nothing to emit. */
+  | "filtered"
+  /** A model returned something that did not validate. Not the same as a decision not to emit. */
+  | "invalid"
+  /** Something broke. Retried. */
+  | "failed";
+
+export interface StepTrace {
+  readonly index: number;
+  readonly kind: string;
+  readonly label: string;
+  readonly outcome: "passed" | "dropped" | "invalid" | "failed";
+  readonly ms: number;
+  readonly cached?: boolean;
+  readonly tokens?: number;
+  readonly detail?: unknown;
+  readonly output?: unknown;
+}
+
+export type DestinationType = "webhook" | "queue" | "workflow" | "agent" | "service" | "handler";
+
+export interface DestinationSpec {
+  readonly type: DestinationType;
+  readonly config: Readonly<Record<string, unknown>>;
+}
+
+export type DeliveryStatus = "pending" | "delivered" | "failed" | "dead";
+
+/** Queue message bodies. One shape per queue, tagged so a single consumer can route them. */
+export type QueueMessage =
+  | { readonly t: "observe"; readonly observationId: string }
+  | { readonly t: "deliver"; readonly deliveryId: string };
