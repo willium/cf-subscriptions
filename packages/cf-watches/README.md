@@ -117,6 +117,8 @@ The built-in sources are the ones Cloudflare can acquire itself. Everything else
 | `Source.web` | A change to a page's readable text | `url` or `urls`, `every`, `render`, `headers`, `match` |
 | `Source.rss` | A new or revised entry (RSS or Atom) | `url` or `urls`, `every`, `backfill`, `match` |
 | `Source.api` | A new item, or a change to the whole response | `url`, `method`, `headers`, `body`, `items`, `key`, `every`, `backfill`, `match` |
+| `Source.search` | A result that was not in the results before | `query` or `queries`, `provider`, `limit`, `gateway`, `every`, `backfill`, `match` |
+| `Source.browser` | A new item, or a change, in what Browser Run read | `url`, `extract` or `script`, `secrets`, `items`, `key`, `compare`, `timeout`, `every`, `backfill`, `match` |
 | `Source.email` | A message delivered by Email Routing | `inbox`, `match` |
 | `Source.webhook` | A request to `/in/webhook/<name>` | `name`, `verify`, `match` |
 | `Source.custom` | Whatever you push to `/v1/push/<name>` | `name`, `match` |
@@ -149,6 +151,68 @@ Source.webhook({
 ```
 
 The first time a polled source is checked, what is already there is taken as the baseline and not emitted, unless you set `backfill`.
+
+### Searches
+
+`Source.search` puts a query to the web on a schedule through Cloudflare's [Web Search API](https://developers.cloudflare.com/web-search/), which the `AI` binding exposes as `env.AI.websearch()`. Each result is an item keyed by its URL. Only the URL counts, so a provider rewording a snippet is not a change; a page that was not in the results before is. A search becomes a watch on what the web says next.
+
+```ts
+Source.search({
+  queries: ['"Acme Cloud" launches', '"Acme Cloud" outage'],
+  provider: "exa",       // "ceramic" (the default), "exa" or "linkup"
+  limit: 10,             // results per check, 1 to 10. The API does not paginate.
+  every: "1 hour",       // the default. Each check is billed at the provider's list price.
+});
+```
+
+An observation's `data` is `{ url, title?, description?, lastModifiedDate?, query, rank }`, and its `text` is the title, description and URL. Searches are billed to AI Gateway credits and logged in the gateway named by `gateway`, else `WATCHES_AI_GATEWAY`, else `default`. The binding needs workerd 1.20260924.1 (Wrangler 4.141.0) or later. Web Search is in open beta. It has no date or domain filters yet, so narrow results with `match` or a model step.
+
+### Pages with no API
+
+`Source.browser` reads something that has no API and no feed through [Browser Run](https://developers.cloudflare.com/browser-run/), and treats what comes back like an API response: one item per element of `items`, keyed by `key`, or one document. It works in one of two ways.
+
+With `extract`, the [`json` Quick Action](https://developers.cloudflare.com/browser-run/quick-actions/json-endpoint/) renders the page and Browser Run's model reads it into the shape you give. An Effect Schema is converted to JSON Schema.
+
+```ts
+Source.browser({
+  url: "https://acme.example.com/changelog",
+  extract: { prompt: "List every release on this changelog.", schema: Schema.Struct({ releases: Schema.Array(Release) }) },
+  items: "releases",
+  key: "version",
+  compare: ["version", "date", "title"],  // only these decide whether a release changed
+  every: "1 hour",
+});
+```
+
+A model's wording drifts between reads, so set `compare` to the fields that mean something. Without it, any difference in an item is a change.
+
+With `script`, a Puppeteer function drives the page: it signs in, picks options, clicks through, and returns JSON. It runs in Cloudflare's browser through the binding's `script()` method, not in your Worker.
+
+```ts
+Source.browser({
+  url: "https://acme.example.com/pricing",
+  script: async ({ page, url }) => {
+    await page.goto(url, { waitUntil: "networkidle0" });
+    await page.click("[data-billing=monthly]");
+    return page.$$eval("[data-plan]", (cards: Array<any>) =>
+      cards.map((card) => ({ plan: card.dataset.plan, price: card.querySelector("[data-price]")?.textContent })));
+  },
+  items: "",
+  key: "plan",
+  compare: ["price"],
+  every: "6 hours",
+});
+```
+
+- **Only the function's source is sent.** It cannot use imports or anything else from its module. Because it is source text, a [plan](#watches-as-data-plans) can carry a script too, as a string, and a browser watch can be created at runtime with no deploy.
+- **Secrets** named in `secrets: ["PORTAL_PASSWORD"]` arrive as `secrets.PORTAL_PASSWORD`. They are read from the Worker's environment when the script runs and are never stored in the watch. Names beginning with `WATCHES_` are refused.
+- **Keep callbacks that run inside the page anonymous.** Wrangler's bundler wraps named functions in a `__name()` call. Watches defines `__name` for the script itself, but a callback passed to `page.$$eval` or `page.evaluate` is serialised again into the page, where `__name` does not exist.
+- `timeout` caps a run, at most two minutes. The default interval is 30 minutes, because a browser session costs far more than a fetch.
+- Quick Actions and `script()` do not run in local development unless the `browser` binding has `"remote": true`.
+
+`Source.web({ render: true })` is still the way to watch a page's text when it only needs JavaScript to render. Use `Source.browser` when you want structured items, or when the page needs to be operated.
+
+[`examples/no-api`](../../examples/no-api) is a Worker with all three: a search, a changelog read by `extract`, and a pricing page and a signed-in portal read by `script`.
 
 ### Matching
 
@@ -484,7 +548,7 @@ await fetch(`${WATCHES_URL}/v1/push/my-browser`, {
 | `contentType` | Defaults to `application/json` for `json` and `text/plain` for `body`. Use `text/html` for a page. |
 | `url`, `publishedAt`, `metadata` | Optional. `metadata.from` and `metadata.subject` are what `match.from` and `match.subject` check. |
 
-Pushing to a name no watch declares is a 404. Watches cannot tell when whatever feeds a custom source has stopped: with no schedule there is nothing to go stale. If you want it scheduled, backed off and health-checked, put an HTTP endpoint in front of your connector and declare it as `Source.api` or `Source.web` instead.
+Pushing to a name no watch declares is a 404. Watches cannot tell when whatever feeds a custom source has stopped: with no schedule there is nothing to go stale. If you want it scheduled, backed off and health-checked, use [`Source.browser`](#pages-with-no-api) to run the browser in Cloudflare instead, or put an HTTP endpoint in front of your connector and declare it as `Source.api`. A browser on your own machine is still the right choice when it needs to be you: your cookies, your network, a passkey.
 
 Webhooks from third parties go to `POST /in/webhook/<name>` with no bearer token; declare `verify` on the source so they are authenticated by signature.
 
@@ -557,10 +621,10 @@ Binding names are fixed. See [`examples/security/wrangler.jsonc`](../../examples
 | `DELIVERY_QUEUE` | Queues (producer and consumer) | Yes | |
 | `SOURCE` | Durable Object, class `SourceObject` | Yes | |
 | `WATCH` | Durable Object, class `WatchObject` | Yes | |
-| `AI` | Workers AI | For model steps | Model steps fail with a clear error |
+| `AI` | Workers AI, and the Web Search API | For model steps and `Source.search` | Model steps fail with a clear error; search sources report one |
 | `REPLAY` | Workflow, class `ReplayWorkflow` | No | Replays run in the background of the request that started them |
 | `VECTORS` | Vectorize, 1024 dimensions, cosine | No | Semantic deduplication is skipped |
-| `BROWSER` | Browser Run | No | Sources with `render: true` report an error |
+| `BROWSER` | Browser Run | For `render: true` and `Source.browser` | Those sources report an error |
 | `METRICS` | Analytics Engine | No | No per-run data points |
 | `CF_VERSION_METADATA` | Version metadata | No | A deploy only makes a new watch version when its sources change |
 
@@ -571,6 +635,6 @@ Both Durable Object classes use SQLite storage (`new_sqlite_classes`).
 | `WATCHES_API_TOKEN` | Bearer token for `/v1` and the dashboard. Without it both refuse every request. |
 | `WATCHES_SIGNING_SECRET` | Root secret for outbound signatures. Without it webhooks cannot be delivered. |
 | `WATCHES_AI_GATEWAY` | Optional. An AI Gateway id to route model calls through. |
-| Anything named in `{ secret: "NAME" }` or `verify.secret` | Read from the environment when used |
+| Anything named in `{ secret: "NAME" }`, `verify.secret` or a browser source's `secrets` | Read from the environment when used. Names beginning with `WATCHES_` cannot be given to a source. |
 
 Queue consumers should use `max_batch_timeout: 0` so an observation is processed as soon as it is queued. The cron trigger should run every minute.
