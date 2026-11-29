@@ -1,0 +1,31 @@
+// Test harness Worker for the cf-watches package. Real projects bring their own (see examples/security).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cf-watches-test",
+  "main": "test/worker.ts",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "watches", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "watches" }],
+  "queues": {
+    "producers": [
+      { "queue": "watches-process", "binding": "PROCESS_QUEUE" },
+      { "queue": "watches-delivery", "binding": "DELIVERY_QUEUE" }
+    ],
+    "consumers": [
+      { "queue": "watches-process", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 5 },
+      { "queue": "watches-delivery", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 10 }
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "SOURCE", "class_name": "SourceObject" },
+      { "name": "WATCH", "class_name": "WatchObject" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "WatchObject"] }],
+  "workflows": [{ "name": "watches-replay", "binding": "REPLAY", "class_name": "ReplayWorkflow" }],
+  "vars": { "WATCHES_API_TOKEN": "test-token", "WATCHES_SIGNING_SECRET": "test-signing-secret" }
+}
