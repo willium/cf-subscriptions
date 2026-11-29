@@ -1,15 +1,15 @@
-import type { RegisteredOperator, WatchDefinition, WatchTemplate } from "../src/index";
-
-/** Filled in by tests. The test Worker is built once, so its registry is mutable here. */
-export const watches: Array<WatchDefinition<any>> = [];
-export const templates: Array<WatchTemplate<any, any>> = [];
-export const operators: Record<string, RegisteredOperator> = {};
+import { DurableObject } from "cloudflare:workers";
+import { Effect, Schema, Stream } from "effect";
+import { Clairic, Clef, Destination, type RegisteredOperator, Source, Watch, type WatchEvent } from "../src/index";
 
 /** Stands in for Workers AI. Tests set `respond` to script the models. */
 export const model = {
-  calls: [] as Array<{ model: string; input: Record<string, unknown> }>,
-  respond: (_model: string, _input: Record<string, unknown>): unknown => {
+  calls: [] as Array<{ model: string; input: Record<string, any> }>,
+  respond: (_model: string, _input: Record<string, any>): unknown => {
     throw new Error("no model response scripted");
+  },
+  reset() {
+    this.calls.length = 0;
   },
 };
 
@@ -17,3 +17,75 @@ export const ai = async (name: string, input: Record<string, unknown>): Promise<
   model.calls.push({ model: name, input });
   return model.respond(name, input);
 };
+
+/** Scripts Clairic with a record, and Clef with a score. */
+export function scripted(answers: Record<string, unknown>, score: number) {
+  return (name: string) => {
+    if (name.endsWith("/clairic")) {
+      return { answers: Object.fromEntries(Object.entries(answers).map(([k, value]) => [k, { value, confidence: 0.9, span: [0, 4] }])), usage: { input_tokens: 120 } };
+    }
+    return { answers: { q: { type: "noul", noul: score } }, usage: { input_tokens: 40 } };
+  };
+}
+
+// -- the spec's example watch, as a fixture -----------------------------------------------------
+
+export const Vulnerability = Schema.Struct({
+  package: Schema.String.annotate({ description: "The affected package" }),
+  affectedVersions: Schema.Array(Schema.String),
+  fixedVersion: Schema.optional(Schema.String),
+  description: Schema.String,
+});
+
+const ourDependencies = new Set(["libfoo", "left-pad"]);
+export const handled: Array<WatchEvent<typeof Vulnerability.Type>> = [];
+
+export const security = Watch.define("software-security", {
+  stream: Stream.mergeAll(
+    [
+      Source.rss({ url: "https://feeds.example.com/advisories.xml", every: "30 seconds" }),
+      Source.webhook({ name: "github" }),
+      Source.email({ inbox: "security@watches.test", match: { from: ["announce@oss-security.example"] } }),
+      Source.x({ accounts: ["@Researcher1"], match: { contains: ["vulnerability", "compromised"], excludeReposts: true } }),
+    ],
+    { concurrency: "unbounded" },
+  ).pipe(
+    Watch.persist({ retention: "30 days" }),
+    Watch.deduplicate(),
+    Stream.mapEffect(Clairic.extract(Vulnerability)),
+    Stream.filterEffect(Watch.step("affects-us", (v: typeof Vulnerability.Type) => Effect.succeed(ourDependencies.has(v.package)))),
+    Stream.filterEffect(Clef.matches("Is this credible and worth investigating now?", { threshold: 0.7 })),
+  ),
+  destinations: [
+    Destination.agent({ binding: "AGENT", name: "security-agent", prompt: "Investigate our exposure. Open a draft PR. Do not merge or deploy." }),
+  ],
+  onEvent: (event) => Effect.sync(() => void handled.push(event)),
+});
+
+export const monitor = Watch.template("page-monitor", {
+  input: Schema.Struct({ pages: Schema.Array(Schema.String), keyword: Schema.String }),
+  build: (config) =>
+    Source.web({ urls: config.pages, every: "1 minute" }).pipe(
+      Stream.filterEffect(Watch.step("mentions-keyword", (page) => Effect.succeed(page.text.toLowerCase().includes(config.keyword)))),
+      Stream.map((page) => ({ url: page.url, title: page.data.title })),
+    ),
+});
+
+export const watches = [security];
+export const templates = [monitor];
+export const operators: Record<string, RegisteredOperator> = {
+  shout: (input) => Effect.succeed({ shouted: String((input as { text?: string }).text ?? input).toUpperCase() }),
+};
+
+/** Stands in for a durable agent harness: accepts the event, returns a receipt, does the work later. */
+export class TestAgent extends DurableObject {
+  async onWatchEvent(event: WatchEvent, options: { prompt?: string; deliveryId: string }): Promise<{ accepted: boolean; operationId: string }> {
+    const known = await this.ctx.storage.get(`event:${event.id}`);
+    await this.ctx.storage.put(`event:${event.id}`, { event, options });
+    return { accepted: known === undefined, operationId: event.id };
+  }
+
+  async received(): Promise<Array<{ event: WatchEvent; options: { prompt?: string; deliveryId: string } }>> {
+    return [...(await this.ctx.storage.list<{ event: WatchEvent; options: { prompt?: string; deliveryId: string } }>({ prefix: "event:" })).values()];
+  }
+}
