@@ -146,6 +146,9 @@ export const Watches = {
   push: (type: "custom" | "x" | "gmail", key: string, observation: PushedObservation): Call<{ observationIds: ReadonlyArray<string> }> =>
     call("POST", `/v1/push/${type}/${encodeURIComponent(key)}`, observation),
 
+  /** The secret a remote operator endpoint verifies Watches' requests with. One per origin. */
+  operatorSecret: (url: string): Call<{ origin: string; secret: string }> => call("GET", `/v1/operators/secret?url=${encodeURIComponent(url)}`),
+
   /** Registers the watches defined in code. Run after each deploy. */
   sync: (): Call<{ watches: ReadonlyArray<{ name: string; version: number; created: boolean }> }> => call("POST", "/v1/sync"),
 };

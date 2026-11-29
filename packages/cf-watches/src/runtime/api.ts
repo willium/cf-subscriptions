@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { deriveKey, formatSecret } from "../core/sign";
 import { assertPublicUrl } from "../core/ssrf";
 import type { DestinationSpec, QueueMessage } from "../core/types";
 import { canonical, errorMessage, nowIso, safeEqual, stableId, UserError } from "../core/util";
@@ -148,6 +149,16 @@ export function api(makeRuntime: (env: WatchesEnv) => Runtime): Hono<Context> {
     const watch = await watchOr404(c.env.DB, c.req.param("id"));
     await deleteWatch(c.env, watch.id);
     return c.json({ deleted: watch.id });
+  });
+
+  // -- operators ----------------------------------------------------------------------------
+
+  // Requests to a remote operator are signed with a key derived for its origin. This is how the
+  // endpoint's owner gets the secret to verify them with.
+  app.get("/v1/operators/secret", async (c) => {
+    if (!c.env.WATCHES_SIGNING_SECRET) throw new UserError("Set the WATCHES_SIGNING_SECRET secret to sign operator requests");
+    const origin = assertPublicUrl(c.req.query("url") ?? "").origin;
+    return c.json({ origin, secret: formatSecret(await deriveKey(c.env.WATCHES_SIGNING_SECRET, `operator:${origin}`)) });
   });
 
   // -- destinations -------------------------------------------------------------------------

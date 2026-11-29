@@ -87,7 +87,8 @@ it("runs registered operators and signed remote operators from a plan", async ()
 
   // The endpoint can check the call came from this deployment, and sees the envelope but not the content.
   const [request] = net.to("https://ops.example.com/");
-  expect(request!.headers.get("webhook-signature")).toMatch(/^v1,/);
+  const { secret } = (await call("GET", "/v1/operators/secret?url=https://ops.example.com/enrich")).body;
+  expect(await verifySignature(secret, request!.headers, request!.body)).toBe(true);
   const sent = JSON.parse(request!.body);
   expect(sent).toMatchObject({ type: "map", input: { shouted: "QUIET WORDS" } });
   expect(sent.observation.contentHash).toBeDefined();
