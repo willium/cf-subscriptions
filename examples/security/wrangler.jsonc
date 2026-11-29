@@ -1,0 +1,66 @@
+// Everything Watches runs on, in one Worker.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "watches",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+  },
+
+  // Once a minute: sync definitions after a deploy, re-queue anything an interruption left
+  // behind, flag sources that have gone quiet, and expire observations past retention.
+  "triggers": { "crons": ["* * * * *"] },
+
+  // Configuration, relationships, runs, events and delivery records.
+  "d1_databases": [{ "binding": "DB", "database_name": "watches" }],
+  // Raw observation content.
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "watches-observations" }],
+
+  "queues": {
+    "producers": [
+      { "queue": "watches-process", "binding": "PROCESS_QUEUE" },
+      { "queue": "watches-delivery", "binding": "DELIVERY_QUEUE" }
+    ],
+    "consumers": [
+      // No batching delay: an observation is processed as soon as it is queued.
+      { "queue": "watches-process", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 5, "dead_letter_queue": "watches-process-dead" },
+      { "queue": "watches-delivery", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 10 }
+    ]
+  },
+
+  "durable_objects": {
+    "bindings": [
+      // One poller per distinct source.
+      { "name": "SOURCE", "class_name": "SourceObject" },
+      // Per-watch live fan-out and durable step state.
+      { "name": "WATCH", "class_name": "WatchObject" },
+      // This project's own agent: a Pi Durable harness that watches wake.
+      { "name": "SecurityAgent", "class_name": "SecurityAgent" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "WatchObject", "SecurityAgent"] }],
+
+  // Replays, a page of observations per step.
+  "workflows": [{ "name": "watches-replay", "binding": "REPLAY", "class_name": "ReplayWorkflow" }],
+
+  // Clef, Clairic, LLMs and embeddings.
+  "ai": { "binding": "AI" },
+  // Rendered pages, for sources declared with `render: true`.
+  "browser": { "binding": "BROWSER" },
+  // Semantic deduplication. Create with: wrangler vectorize create watches-dedupe --dimensions=1024 --metric=cosine
+  "vectorize": [{ "binding": "VECTORS", "index_name": "watches-dedupe" }],
+  // One data point per run: duration, tokens, outcome.
+  "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "watches_runs" }],
+  // Makes each deploy a new version of every code-defined watch.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" }
+
+  // Secrets, set with `wrangler secret put`:
+  //   WATCHES_API_TOKEN       bearer token for the API and dashboard
+  //   WATCHES_SIGNING_SECRET  root secret for signing outbound webhooks
+  //   GITHUB_WEBHOOK_SECRET   verifies inbound GitHub webhooks (optional)
+}

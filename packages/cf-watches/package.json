@@ -8,7 +8,7 @@
     "./worker": "./src/worker.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "wrangler types && tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
