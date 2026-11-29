@@ -220,7 +220,7 @@ yield* Watches.events("announcements", { cursor: lastSeen }).pipe(Stream.runForE
 
 Everything below "tested" runs in the real Workers runtime (workerd, through Cloudflare's Vitest integration), with real Durable Objects, D1, R2, Queues and Workflows.
 
-**Tested** (28 tests, `pnpm test`):
+**Tested** (29 tests, `pnpm test`):
 
 - The spec's three architecture tests: two watches sharing one source with different rules and destinations; changing a watch at runtime and replaying history through it with nothing delivered; and no event lost across a destination outage, a failing source, an interrupted hand-off and an interrupted run.
 - Code-defined watches, plans, templates, registered and remote operators.

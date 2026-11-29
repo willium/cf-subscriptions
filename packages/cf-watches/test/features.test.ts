@@ -255,6 +255,19 @@ it("refuses unauthenticated calls and URLs that are not public", async () => {
   expect((await call("POST", "/v1/watches", { name: "no-sources", plan: { sources: [], steps: [] } })).body.error).toBe("Invalid plan: at least one source is required");
 });
 
+it("accepts HTML pushed to a custom source and applies a selector to it", async () => {
+  // What a browser running somewhere else would send: the page it rendered.
+  await call("POST", "/v1/watches", { name: "from-my-browser", plan: Plan.from(Source.custom({ name: "MacBrowser", match: { selector: "#stock" } })) });
+  const push = (stock: string, banner: string) =>
+    call("POST", "/v1/push/custom/MacBrowser", { itemKey: "https://shop.example.com/item", url: "https://shop.example.com/item", contentType: "text/html", body: `<html><body><p>${banner}</p><div id="stock">${stock}</div></body></html>` });
+  expect((await push("In stock", "Hello")).status).toBe(202);
+  await push("In stock", "Hello again");
+  await push("Sold out", "Hello again");
+  const runs = await settled("from-my-browser", 3);
+  expect(runs.map((r) => r.reason ?? r.status).sort()).toEqual(["emitted", "emitted", "the selected part of the page did not change"]);
+  expect((await events("from-my-browser")).map((e) => e.data.text)).toEqual(["Sold out", "In stock"]);
+});
+
 it("verifies a webhook the way a receiver would", async () => {
   const net = network({ "https://receiver.example.com/": () => new Response("ok") });
   await call("POST", "/v1/watches", { name: "signed", plan: pipe(Plan.from(Source.custom({ name: "signed-feed" })), Plan.filter(Where.field("text").exists())) });

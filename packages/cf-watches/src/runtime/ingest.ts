@@ -125,7 +125,8 @@ const PUSH_KEYS: Record<string, string> = { custom: "name", x: "account", gmail:
 export async function receivePush(env: WatchesEnv, type: string, key: string, input: PushedObservation): Promise<Response> {
   const field = PUSH_KEYS[type];
   if (!field) return Response.json({ error: `Observations cannot be pushed to "${type}" sources` }, { status: 400 });
-  const sources = await sourcesNamed(env, type, field, key.toLowerCase());
+  // Accounts are stored lower-cased. A custom source keeps the name it was declared with.
+  const sources = await sourcesNamed(env, type, field, type === "custom" ? key : key.toLowerCase());
   if (sources.length === 0) return Response.json({ error: `No watch consumes ${type} source "${key}"` }, { status: 404 });
 
   const isJson = input.json !== undefined;
