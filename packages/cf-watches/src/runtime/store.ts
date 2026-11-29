@@ -207,18 +207,17 @@ export async function claimRun(
   db: D1Database,
   run: { id: string; observationId: string; watchId: string; versionId: string; replayId: string | undefined },
 ): Promise<{ checkpoints: Array<StepTrace>; attempts: number } | null> {
-  const now = nowIso();
   const [, existing] = await db.batch<RunRow>([
     db
       .prepare(
         `INSERT INTO runs (id, observation_id, watch_id, watch_version_id, replay_id, status, started_at)
          VALUES (?, ?, ?, ?, ?, 'running', ?) ON CONFLICT (id) DO NOTHING`,
       )
-      .bind(run.id, run.observationId, run.watchId, run.versionId, run.replayId ?? null, now),
+      .bind(run.id, run.observationId, run.watchId, run.versionId, run.replayId ?? null, nowIso()),
     db.prepare("SELECT * FROM runs WHERE id = ?").bind(run.id),
   ]);
-  const row = existing?.results[0];
-  if (!row) return { checkpoints: [], attempts: 1 };
+  const row = existing!.results[0]!;
+  // Finished one way or another: emitted, filtered and invalid are all final.
   if (row.status !== "running" && row.status !== "failed") return null;
   await db.prepare("UPDATE runs SET status = 'running', attempts = attempts + 1 WHERE id = ?").bind(run.id).run();
   return { checkpoints: JSON.parse(row.steps) as Array<StepTrace>, attempts: row.attempts + 1 };

@@ -22,10 +22,11 @@
   "durable_objects": {
     "bindings": [
       { "name": "SOURCE", "class_name": "SourceObject" },
-      { "name": "WATCH", "class_name": "WatchObject" }
+      { "name": "WATCH", "class_name": "WatchObject" },
+      { "name": "AGENT", "class_name": "TestAgent" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "WatchObject"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "WatchObject", "TestAgent"] }],
   "workflows": [{ "name": "watches-replay", "binding": "REPLAY", "class_name": "ReplayWorkflow" }],
   "vars": { "WATCHES_API_TOKEN": "test-token", "WATCHES_SIGNING_SECRET": "test-signing-secret" }
 }
