@@ -248,6 +248,9 @@ it("refuses unauthenticated calls and URLs that are not public", async () => {
   }
   await call("POST", "/v1/watches", { name: "target", plan: Plan.from(Source.custom({ name: "t" })) });
   expect((await call("POST", "/v1/watches/target/destinations", Destination.webhook("http://10.0.0.5/hook"))).status).toBe(400);
+  // A destination names a binding. It may not name one of the bindings Watches itself runs on.
+  expect((await call("POST", "/v1/watches/target/destinations", Destination.agent({ binding: "SOURCE", name: "x", method: "stop" }))).status).toBe(400);
+  expect((await call("POST", "/v1/watches/target/destinations", Destination.queue({ binding: "PROCESS_QUEUE" }))).status).toBe(400);
   expect((await call("POST", "/v1/watches", { name: "no-sources", plan: { sources: [], steps: [] } })).body.error).toBe("Invalid plan: at least one source is required");
 });
 

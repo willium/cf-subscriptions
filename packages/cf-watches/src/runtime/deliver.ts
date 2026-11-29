@@ -2,17 +2,25 @@ import { Effect } from "effect";
 import { deriveKey, formatSecret, signedHeaders } from "../core/sign";
 import { assertPublicUrl } from "../core/ssrf";
 import type { QueueMessage, WatchEvent } from "../core/types";
-import { backoffMs, errorMessage, nowIso, summarize } from "../core/util";
+import { errorMessage, nowIso, summarize } from "../core/util";
 import { binding, log, type WatchesEnv } from "./env";
 import type { Runtime } from "./runtime";
 import type { DeliveryRow, DestinationRow, EventRow } from "./store";
 import { toEvent } from "./watch-object";
 
-/** After this many attempts a delivery is dead: kept, visible, and retried only on request. */
-export const MAX_ATTEMPTS = 8;
-const BASE_DELAY_MS = 5_000;
-const MAX_DELAY_MS = 6 * 60 * 60_000;
+/**
+ * How long to wait after each failed attempt. Quick at first, for a receiver that blipped; then
+ * spread over about ten hours, for one that is having a bad day. After the last one the delivery
+ * is dead: kept, visible, and retried only on request.
+ */
+const RETRY_AFTER_SECONDS = [10, 60, 5 * 60, 15 * 60, 60 * 60, 3 * 60 * 60, 6 * 60 * 60];
+export const MAX_ATTEMPTS = RETRY_AFTER_SECONDS.length + 1;
 const TIMEOUT_MS = 15_000;
+
+/** Bindings Watches itself runs on. A destination may not point at them. */
+export const RESERVED_BINDINGS: ReadonlySet<string> = new Set([
+  "DB", "BLOBS", "PROCESS_QUEUE", "DELIVERY_QUEUE", "SOURCE", "WATCH", "AI", "BROWSER", "VECTORS", "REPLAY", "METRICS", "CF_VERSION_METADATA",
+]);
 
 /**
  * One attempt at one delivery. The delivery row was written before this is ever called, so an
@@ -64,7 +72,8 @@ export async function attemptDelivery(runtime: Runtime, deliveryId: string): Pro
       log("error", "delivery is dead", { deliveryId, destination: destination.type, attempts, error });
       return "dead";
     }
-    const delayMs = backoffMs(attempts, BASE_DELAY_MS, MAX_DELAY_MS);
+    // Up to 20% early, so retries for an outage do not all land at once.
+    const delayMs = Math.round(RETRY_AFTER_SECONDS[attempts - 1]! * 1000 * (1 - Math.random() * 0.2));
     await db
       .prepare("UPDATE deliveries SET status = 'failed', attempts = ?, last_error = ?, last_status = ?, next_attempt_at = ?, updated_at = ? WHERE id = ?")
       .bind(attempts, error, status, new Date(Date.now() + delayMs).toISOString(), now, deliveryId)
@@ -91,6 +100,9 @@ interface Sent {
 async function send(runtime: Runtime, destination: DestinationRow, event: WatchEvent, deliveryId: string): Promise<Sent> {
   const { env } = runtime;
   const config = JSON.parse(destination.config) as Record<string, any>;
+  if (typeof config.binding === "string" && RESERVED_BINDINGS.has(config.binding)) {
+    throw new DeliveryError(`"${config.binding}" is one of Watches' own bindings and cannot be a destination`);
+  }
 
   switch (destination.type) {
     case "webhook": {
