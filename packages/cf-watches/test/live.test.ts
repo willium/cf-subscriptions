@@ -1,8 +1,8 @@
 import { exports } from "cloudflare:workers";
-import { Effect, Stream } from "effect";
+import { Effect, pipe, Stream } from "effect";
 import { expect, it } from "vitest";
 import { Plan, Source, Watches } from "../src/index";
-import { call, TOKEN } from "./helpers";
+import { call, eventually, TOKEN } from "./helpers";
 
 const client = Watches.client({
   url: "https://watches.test",
@@ -37,4 +37,29 @@ it("streams a watch's events live, and catches a late subscriber up from a curso
     Watches.events<{ text: string }>("ticker", { cursor: events[0]!.seq }).pipe(Stream.take(2), Stream.runCollect, Effect.provide(client)),
   );
   expect(rest.map((e) => e.data.text).sort()).toEqual(["three", "two"]);
+});
+
+it("pushes events over a WebSocket, and announces when an event gains evidence", async () => {
+  await call("POST", "/v1/watches", { name: "wire", plan: pipe(Plan.from(Source.custom({ name: "wire" })), Plan.deduplicate({ by: "data.story" })) });
+  const response = await exports.default.fetch(
+    new Request("https://watches.test/v1/watches/wire/events", { headers: { authorization: `Bearer ${TOKEN}`, upgrade: "websocket" } }),
+  );
+  expect(response.status).toBe(101);
+  const socket = response.webSocket!;
+  const messages: Array<any> = [];
+  socket.accept();
+  socket.addEventListener("message", (event) => void messages.push(JSON.parse(event.data as string)));
+
+  const first = await call("POST", "/v1/push/custom/wire", { json: { story: "harbour-fire", outlet: "wire" } });
+  await eventually(() => expect(messages).toHaveLength(1));
+  expect(messages[0]).toMatchObject({ type: "event", event: { observationIds: first.body.observationIds } });
+
+  // A second outlet reports the same story. Nothing new is emitted; the first event is updated.
+  const second = await call("POST", "/v1/push/custom/wire", { json: { story: "harbour-fire", outlet: "daily" } });
+  await eventually(() => expect(messages).toHaveLength(2));
+  expect(messages[1].type).toBe("event.updated");
+  expect(messages[1].seq).toBe(messages[0].seq);
+  expect(messages[1].event.id).toBe(messages[0].event.id);
+  expect(messages[1].event.observationIds.sort()).toEqual([first.body.observationIds[0], second.body.observationIds[0]].sort());
+  socket.close();
 });
