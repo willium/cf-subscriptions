@@ -1,0 +1,112 @@
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import type { QueueMessage } from "./core/types";
+import { errorMessage } from "./core/util";
+import { api, expire, reconcile } from "./runtime/api";
+import { attemptDelivery } from "./runtime/deliver";
+import { log, type WatchesEnv } from "./runtime/env";
+import { receiveEmail } from "./runtime/ingest";
+import { processObservation } from "./runtime/process";
+import { type Registry, syncIfStale } from "./runtime/registry";
+import { finishReplay, replayPage, type ReplaySummary } from "./runtime/replay";
+import { makeRuntime, type Runtime, type RuntimeOverrides } from "./runtime/runtime";
+import { migrate } from "./runtime/schema";
+import { Watches as Client } from "./sdk/client";
+import type { RegisteredOperator } from "./sdk/runtime";
+import type { WatchDefinition, WatchTemplate } from "./sdk/watch";
+
+export * from "./index";
+export { SourceObject } from "./runtime/source-object";
+export { WatchObject } from "./runtime/watch-object";
+export type { WatchesEnv } from "./runtime/env";
+
+export interface WorkerOptions extends RuntimeOverrides {
+  /** Watches defined in code. */
+  readonly watches?: ReadonlyArray<WatchDefinition<any>>;
+  /** Templates that can be instantiated through the API. */
+  readonly templates?: ReadonlyArray<WatchTemplate<any, any>>;
+  /** Custom functions that plans can refer to by name. */
+  readonly operators?: Readonly<Record<string, RegisteredOperator>>;
+}
+
+/**
+ * What the Worker was built with. Set once, when the module loads, by `Watches.worker`; read by
+ * the Workflow class, which the runtime constructs itself and so cannot be handed it.
+ */
+let installed: { readonly registry: Registry; readonly options: WorkerOptions } | undefined;
+
+/**
+ * The whole platform as one Worker:
+ *
+ *   export default Watches.worker({ watches: [security] });
+ *   export { SourceObject, WatchObject, ReplayWorkflow } from "cf-watches/worker";
+ *
+ * `fetch` serves the API and webhook ingestion, `queue` processes observations and retries
+ * deliveries, `email` receives mail, and `scheduled` repairs anything an interruption left behind.
+ */
+function worker(options: WorkerOptions = {}): ExportedHandler<WatchesEnv> {
+  const registry: Registry = {
+    watches: new Map((options.watches ?? []).map((w) => [w.name, w])),
+    templates: new Map((options.templates ?? []).map((t) => [t.name, t])),
+    operators: options.operators ?? {},
+  };
+  installed = { registry, options };
+  const runtimeFor = (env: WatchesEnv): Runtime => makeRuntime(env, registry, options);
+  const app = api(runtimeFor);
+
+  return {
+    fetch: (request, env, ctx) => app.fetch(request, env, ctx),
+
+    async queue(batch, env) {
+      const runtime = runtimeFor(env);
+      // Messages are independent. One that fails is retried alone, with a growing delay.
+      await Promise.all(
+        batch.messages.map(async (message) => {
+          const body = message.body as QueueMessage;
+          try {
+            if (body.t === "observe") await processObservation(runtime, body.observationId);
+            else if (body.t === "deliver") await attemptDelivery(runtime, body.deliveryId);
+            message.ack();
+          } catch (error) {
+            log("warn", "queue message failed", { body, attempts: message.attempts, error: errorMessage(error) });
+            message.retry({ delaySeconds: Math.min(300, 2 ** message.attempts) });
+          }
+        }),
+      );
+    },
+
+    async email(message, env) {
+      await receiveEmail(env, message);
+    },
+
+    async scheduled(_controller, env) {
+      await migrate(env.DB);
+      const runtime = runtimeFor(env);
+      const synced = await syncIfStale(env, registry);
+      const repaired = await reconcile(runtime);
+      const expired = await expire(env);
+      if (synced || expired || repaired.deliveries || repaired.runs || repaired.staleSources) {
+        log("info", "scheduled maintenance", { synced, expired, ...repaired });
+      }
+    },
+  };
+}
+
+/**
+ * Replay as a Workflow: one step per page of observations, so a replay over a month of history
+ * survives restarts and resumes where it stopped. Bind it as `REPLAY`.
+ */
+export class ReplayWorkflow extends WorkflowEntrypoint<WatchesEnv, { replayId: string }> {
+  override async run(event: WorkflowEvent<{ replayId: string }>, step: WorkflowStep): Promise<ReplaySummary> {
+    if (!installed) throw new Error("Watches.worker() must be the default export of the Worker that defines ReplayWorkflow");
+    const runtime = makeRuntime(this.env, installed.registry, installed.options);
+    const { replayId } = event.payload;
+    for (let page = 0; ; page++) {
+      const { done } = await step.do(`page ${page}`, () => replayPage(runtime, replayId));
+      if (done) break;
+    }
+    return step.do("summarize", () => finishReplay(runtime, replayId));
+  }
+}
+
+/** The management client, plus `worker` to build the Worker itself. */
+export const Watches = { ...Client, worker };
