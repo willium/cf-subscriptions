@@ -7,6 +7,8 @@ import PostalMime from "postal-mime";
  */
 
 export const FEED_ENTRY = "application/vnd.cf-watches.feed-entry+json";
+/** One result from the Web Search API, with the query that found it. */
+export const SEARCH_RESULT = "application/vnd.cf-watches.search-result+json";
 export const EMAIL = "message/rfc822";
 
 export interface ParsedEntry {

@@ -1,9 +1,9 @@
 import { assertPublicUrl } from "../core/ssrf";
 import type { SourceType } from "../core/types";
 import { canonical, getPath, sha256 } from "../core/util";
-import { binding, type WatchesEnv } from "./env";
+import { binding, type BrowserBinding, type WatchesEnv, type WebSearchBinding } from "./env";
 import { MAX_BODY_CHARS } from "./observations";
-import { FEED_ENTRY, htmlToText, parseFeed } from "./parse";
+import { FEED_ENTRY, htmlToText, parseFeed, SEARCH_RESULT } from "./parse";
 
 /**
  * Acquisition for polled sources. Each adapter answers one question: what is at the source right
@@ -54,20 +54,20 @@ export async function poll(
   cursor: HttpCursor,
   fetcher: typeof fetch = fetch,
 ): Promise<PollOutcome> {
+  if (type === "search") return pollSearch(env, config);
+  if (type === "browser") return pollBrowser(env, config);
+
   const url = assertPublicUrl(String(config.url));
 
   if (type === "web" && config.render) {
-    if (!env.BROWSER) throw new PollError("This source needs a rendered page, and no BROWSER binding is configured");
-    const rendered = await env.BROWSER.quickAction("content", { url: url.toString() });
-    const html = typeof rendered === "string" ? rendered : await rendered.text();
+    const html = await browserResult(browser(env), "content", { url: url.toString() });
+    if (typeof html !== "string") throw new PollError(`Browser Run returned no HTML for ${url.host}`);
     return { kind: "document", candidate: await pageCandidate(url, html), cursor: {} };
   }
 
   const headers = new Headers({ "user-agent": USER_AGENT });
   for (const [name, value] of Object.entries((config.headers as Record<string, string | { secret: string }>) ?? {})) {
-    const resolved = typeof value === "string" ? value : binding<string>(env, value.secret);
-    if (resolved === undefined) throw new PollError(`Secret "${(value as { secret: string }).secret}" is not set on this Worker`);
-    headers.set(name, resolved);
+    headers.set(name, typeof value === "string" ? value : secret(env, value.secret));
   }
   if (cursor.etag) headers.set("if-none-match", cursor.etag);
   if (cursor.lastModified) headers.set("if-modified-since", cursor.lastModified);
@@ -115,34 +115,7 @@ export async function poll(
     return { kind: "items", candidates, cursor: next };
   }
 
-  if (type === "api") {
-    const json = parseJson(body, url);
-    if (typeof config.items === "string") {
-      const items = getPath(json, config.items);
-      if (!Array.isArray(items)) throw new PollError(`"${config.items}" is not an array in the response from ${url.host}`);
-      const candidates = await Promise.all(
-        items.map(async (item) => {
-          const text = canonical(item);
-          const fingerprint = await sha256(text);
-          const key = typeof config.key === "string" ? getPath(item, config.key) : undefined;
-          return {
-            itemKey: key === undefined || key === null ? fingerprint : String(key),
-            fingerprint,
-            contentType: "application/json",
-            body: text,
-            url: url.toString(),
-          } satisfies Candidate;
-        }),
-      );
-      return { kind: "items", candidates, cursor: next };
-    }
-    const text = canonical(json);
-    return {
-      kind: "document",
-      candidate: { itemKey: url.toString(), fingerprint: await sha256(text), contentType: "application/json", body: text, url: url.toString() },
-      cursor: next,
-    };
-  }
+  if (type === "api") return jsonOutcome(parseJson(body, url), config, url.toString(), url.host, next);
 
   if (/html/i.test(contentType)) return { kind: "document", candidate: await pageCandidate(url, body), cursor: next };
   return {
@@ -150,6 +123,171 @@ export async function poll(
     candidate: { itemKey: url.toString(), fingerprint: await sha256(body), contentType, body, url: url.toString() },
     cursor: next,
   };
+}
+
+/**
+ * Turns a JSON value into what a source found: one item per element when `items` names an array,
+ * otherwise the whole value as one document. `compare` narrows what counts as a change to an item,
+ * for producers whose other fields drift between reads, such as a model extracting from a page.
+ */
+async function jsonOutcome(json: unknown, config: Record<string, unknown>, url: string, from: string, cursor: HttpCursor): Promise<PollOutcome> {
+  const compare = Array.isArray(config.compare) ? (config.compare as ReadonlyArray<string>) : undefined;
+  const fingerprintOf = (value: unknown) =>
+    sha256(canonical(compare ? Object.fromEntries(compare.map((path) => [path, getPath(value, path) ?? null])) : value));
+
+  if (typeof config.items === "string") {
+    const items = config.items === "" ? json : getPath(json, config.items);
+    if (!Array.isArray(items)) throw new PollError(`"${config.items}" is not an array in what ${from} returned`);
+    const candidates = await Promise.all(
+      items.map(async (item) => {
+        const text = canonical(item);
+        const fingerprint = await fingerprintOf(item);
+        const key = typeof config.key === "string" ? getPath(item, config.key) : undefined;
+        return {
+          itemKey: key === undefined || key === null ? fingerprint : String(key),
+          fingerprint,
+          contentType: "application/json",
+          body: text,
+          url,
+        } satisfies Candidate;
+      }),
+    );
+    return { kind: "items", candidates, cursor };
+  }
+  const text = canonical(json);
+  return {
+    kind: "document",
+    candidate: { itemKey: url, fingerprint: await fingerprintOf(json), contentType: "application/json", body: text, url },
+    cursor,
+  };
+}
+
+/**
+ * A search source: a query put to Cloudflare's Web Search API on a schedule. Each result is an
+ * item keyed by its URL, and only the URL counts: a provider rewording a snippet is not news,
+ * a page that was not in the results before is.
+ */
+async function pollSearch(env: WatchesEnv, config: Record<string, unknown>): Promise<PollOutcome> {
+  const ai = env.AI as unknown as Partial<WebSearchBinding> | undefined;
+  if (typeof ai?.websearch !== "function") {
+    throw new PollError("A search source needs the AI binding, on a runtime with Web Search (workerd 1.20260924.1 or later)");
+  }
+  const query = String(config.query);
+  const response = await ai.websearch({
+    gatewayId: typeof config.gateway === "string" ? config.gateway : (env.WATCHES_AI_GATEWAY ?? "default"),
+    query,
+    limit: typeof config.limit === "number" ? config.limit : undefined,
+    provider: typeof config.provider === "string" ? config.provider : undefined,
+  });
+  const body = (await readJson(response, "Web Search")) as { items?: ReadonlyArray<Record<string, unknown>> };
+
+  const candidates: Array<Candidate> = [];
+  for (const [rank, item] of (body.items ?? []).entries()) {
+    if (typeof item.url !== "string") continue;
+    let url: string;
+    try {
+      const parsed = assertPublicUrl(item.url);
+      parsed.hash = "";
+      url = parsed.toString();
+    } catch {
+      continue;
+    }
+    const result = { ...item, url, query, rank };
+    candidates.push({
+      itemKey: url,
+      fingerprint: await sha256(url),
+      contentType: SEARCH_RESULT,
+      body: JSON.stringify(result),
+      url,
+      publishedAt: typeof item.lastModifiedDate === "string" ? item.lastModifiedDate : undefined,
+      metadata: { title: item.title, query, rank, provider: config.provider },
+    });
+  }
+  return { kind: "items", candidates, cursor: {} };
+}
+
+/**
+ * A browser source: Browser Run turning something without an API into one. Either a Quick Action
+ * extracts JSON from a page with a prompt and a schema, or a Puppeteer function drives the page
+ * (logs in, picks options, clicks through) and returns JSON. The function runs in Cloudflare's
+ * browser through `script()`, not in this Worker; it arrives as source text, so a plan can carry it.
+ */
+async function pollBrowser(env: WatchesEnv, config: Record<string, unknown>): Promise<PollOutcome> {
+  const target = typeof config.url === "string" ? assertPublicUrl(config.url).toString() : undefined;
+  const label = target ? new URL(target).host : "a browser script";
+
+  if (typeof config.script === "string") {
+    const secrets = Object.fromEntries(((config.secrets as ReadonlyArray<string> | undefined) ?? []).map((name) => [name, secret(env, name)]));
+    const result = await browserScript(browser(env), scriptSource(config.script, { url: target, secrets }), Number(config.timeoutMs) || undefined);
+    return jsonOutcome(result, config, target ?? `script:${await sha256(config.script)}`, label, {});
+  }
+
+  const extract = config.extract as { prompt?: string; schema?: Record<string, unknown> } | undefined;
+  if (!target || !extract) throw new PollError("A browser source needs a url and extract, or a script");
+  const result = await browserResult(browser(env), "json", {
+    url: target,
+    prompt: extract.prompt,
+    response_format: extract.schema ? { type: "json_schema", json_schema: extract.schema } : undefined,
+  });
+  return jsonOutcome(result, config, target, label, {});
+}
+
+/**
+ * The source of the async function `script()` runs. The watch's own function is wrapped so it is
+ * also handed the source's url and the secrets it named. `__name` is defined because Wrangler's
+ * bundler inserts calls to it into named functions, and the browser has no such global.
+ */
+export function scriptSource(code: string, context: { url?: string; secrets: Record<string, string> }): string {
+  return `async (browserRun) => {
+  const __name = (target) => target;
+  const watch = (${code});
+  return watch({ ...browserRun, url: ${JSON.stringify(context.url ?? null)}, secrets: ${JSON.stringify(context.secrets)} });
+}`;
+}
+
+function browser(env: WatchesEnv): BrowserBinding {
+  if (!env.BROWSER) throw new PollError("This source needs Browser Run, and no BROWSER binding is configured");
+  return env.BROWSER;
+}
+
+/**
+ * Reads a secret a source named. Watches' own secrets are never handed out: a plan is data
+ * anyone with the API token can write, and a browser script could send what it is given anywhere.
+ */
+function secret(env: WatchesEnv, name: string): string {
+  if (name.startsWith("WATCHES_")) throw new PollError(`Secret "${name}" belongs to Watches and cannot be given to a source`);
+  const value = binding<string>(env, name);
+  if (typeof value !== "string") throw new PollError(`Secret "${name}" is not set on this Worker`);
+  return value;
+}
+
+async function browserResult(run: BrowserBinding, action: "content" | "json", options: Record<string, unknown>): Promise<unknown> {
+  const body = (await readJson(await run.quickAction(action, options), `Browser Run ${action}`)) as { result?: unknown };
+  return body.result;
+}
+
+async function browserScript(run: BrowserBinding, code: string, timeout?: number): Promise<unknown> {
+  const body = (await readJson(await run.script(code, { library: "puppeteer", timeout }), "Browser Run script")) as { result?: unknown };
+  return body.result ?? null;
+}
+
+/** Reads a Cloudflare JSON response, turning `{ success: false, errors }` and rate limits into a PollError. */
+async function readJson(response: Response, what: string): Promise<unknown> {
+  if (response.status === 429 || response.status === 503) {
+    throw new PollError(`${what} answered ${response.status}`, retryAfterMs(response.headers.get("retry-after")));
+  }
+  const text = await readText(response, MAX_BODY_CHARS);
+  let body: { success?: boolean; errors?: ReadonlyArray<{ message?: string }> } | undefined;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new PollError(`${what} answered ${response.status} without JSON`);
+  }
+  if (!response.ok || body?.success === false) {
+    const reason = body?.errors?.map((e) => e.message).filter(Boolean).join("; ");
+    throw new PollError(`${what} answered ${response.status}${reason ? `: ${reason}` : ""}`);
+  }
+  return body;
 }
 
 /**
