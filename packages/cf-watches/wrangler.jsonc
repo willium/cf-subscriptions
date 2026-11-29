@@ -28,5 +28,5 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "WatchObject", "TestAgent"] }],
   "workflows": [{ "name": "watches-replay", "binding": "REPLAY", "class_name": "ReplayWorkflow" }],
-  "vars": { "WATCHES_API_TOKEN": "test-token", "WATCHES_SIGNING_SECRET": "test-signing-secret" }
+  "vars": { "WATCHES_API_TOKEN": "test-token", "WATCHES_SIGNING_SECRET": "test-signing-secret", "GITHUB_WEBHOOK_SECRET": "gh-secret" }
 }

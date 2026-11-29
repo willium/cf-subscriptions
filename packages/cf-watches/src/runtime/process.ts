@@ -260,15 +260,25 @@ function sameDeclaration(a: { spec: ResolvedSource["spec"]; match?: unknown }, b
   return a.spec.type === b.spec.type && JSON.stringify(a.spec.config) === JSON.stringify(b.spec.config) && JSON.stringify(a.match ?? null) === JSON.stringify(b.match ?? null);
 }
 
-/** What goes on an event. A watch that passes observations straight through emits a compact form of them. */
+/**
+ * What goes on an event. A watch that passes observations straight through emits a compact form
+ * of them: the text and the parsed content, without the raw markup, which stays in R2.
+ */
 function eventData(output: unknown): unknown {
   if (!isObservation(output)) return output;
+  let data = output.data;
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    const { html: _html, ...rest } = data as Record<string, unknown>;
+    data = rest;
+  }
+  if (typeof data === "string" || JSON.stringify(data ?? null).length > MAX_EVENT_TEXT) data = undefined;
   return {
     url: output.url,
     publishedAt: output.publishedAt,
     contentType: output.contentType,
     metadata: output.metadata,
     text: output.text.slice(0, MAX_EVENT_TEXT),
+    data,
   };
 }
 

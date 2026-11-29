@@ -28,6 +28,26 @@ export function scripted(answers: Record<string, unknown>, score: number) {
   };
 }
 
+/** Stands in for Vectorize: exact cosine similarity over whatever was inserted. */
+const stored: Array<{ id: string; namespace: string; vector: ReadonlyArray<number> }> = [];
+const cosine = (a: ReadonlyArray<number>, b: ReadonlyArray<number>) => {
+  const dot = a.reduce((sum, x, i) => sum + x * (b[i] ?? 0), 0);
+  const norm = (v: ReadonlyArray<number>) => Math.sqrt(v.reduce((sum, x) => sum + x * x, 0));
+  return dot / (norm(a) * norm(b));
+};
+export const vectors = {
+  async query(vector: ReadonlyArray<number>, options: { topK: number; namespace: string }) {
+    return stored
+      .filter((s) => s.namespace === options.namespace)
+      .map((s) => ({ id: s.id, score: cosine(vector, s.vector) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, options.topK);
+  },
+  async insert(vector: ReadonlyArray<number>, options: { id: string; namespace: string }) {
+    stored.push({ ...options, vector });
+  },
+};
+
 // -- the spec's example watch, as a fixture -----------------------------------------------------
 
 export const Vulnerability = Schema.Struct({
