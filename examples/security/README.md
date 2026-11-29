@@ -1,62 +1,16 @@
-# The security example
+# Security
 
-A deployable Worker built on [`cf-watches`](../../packages/cf-watches): the spec's software-security watch, a template, and an agent for the watch to wake.
+“Investigate new vulnerabilities that affect our dependencies.”
 
-| File | What it shows |
-|---|---|
-| [`src/index.ts`](src/index.ts) | The whole Worker: `Watches.worker({ watches, templates, operators })` |
-| [`src/watches/security.ts`](src/watches/security.ts) | A code-defined watch over an API, feeds, a page, email, a webhook and a custom source, through Clairic and Clef, to an agent |
-| [`src/watches/monitor.ts`](src/watches/monitor.ts) | A template: deployed once, instantiated with data through the API |
-| [`src/agent.ts`](src/agent.ts) | A Pi Durable harness with the one method a watch calls to hand it work |
-| [`src/dependencies.ts`](src/dependencies.ts) | The deterministic check that runs before any decision model |
-| [`scripts/demo.ts`](scripts/demo.ts) | Creates a watch over the API, changes it, and replays history through the change |
-| [`wrangler.jsonc`](wrangler.jsonc) | Every binding Watches uses, with a note on what each is for |
-
-## Before you deploy
-
-Edit [`src/watches/security.ts`](src/watches/security.ts):
-
-- `Source.email({ inbox })` is `security@watches.example`. Change it to an address on a domain you have pointed at this Worker with Email Routing, or remove the source.
-- `Source.custom({ name: "researchers" })` only receives what you push to `/v1/push/researchers`. Remove it if you have nothing to feed it.
-- The dependency list in [`src/dependencies.ts`](src/dependencies.ts) is written out by hand. Replace it with your own.
-
-## Deploy
-
-```sh
-wrangler login
-wrangler d1 create watches                      # put the database_id it prints in wrangler.jsonc
-wrangler r2 bucket create watches-observations
-wrangler queues create watches-process
-wrangler queues create watches-delivery
-wrangler queues create watches-process-dead
-wrangler vectorize create watches-dedupe --dimensions=1024 --metric=cosine
-wrangler secret put WATCHES_API_TOKEN
-wrangler secret put WATCHES_SIGNING_SECRET
-wrangler deploy
-curl -X POST https://<worker>/v1/sync -H "Authorization: Bearer $WATCHES_API_TOKEN"
+```text
+Advisories and reports → Extract vulnerability → Check dependencies → Notify agent
 ```
 
-To verify GitHub webhooks, also `wrangler secret put GITHUB_WEBHOOK_SECRET` and point a repository webhook at `https://<worker>/in/webhook/github`.
+The watch handles detection. The agent handles investigation. Several sources can contribute evidence to one event.
 
-Then open `https://<worker>/` and sign in with the API token. The first poll of the advisory API emits its five most recent advisories, so there is something to look at within a minute or so.
+**Product question:** should agents declare their own subscriptions?
 
-## Try it
+Read the [watch](src/watches/security.ts) and [agent handoff](src/agent.ts).
+The dependency list is a fixture. Live model calls and the Pi handoff remain unverified.
 
-```sh
-# A watch created, changed and replayed at runtime
-WATCHES_URL=https://<worker> WATCHES_API_TOKEN=... bun scripts/demo.ts
-
-# An instance of the template
-curl -X POST https://<worker>/v1/templates/topic-monitor/instances \
-  -H "Authorization: Bearer $WATCHES_API_TOKEN" -H "content-type: application/json" \
-  -d '{ "name": "cloudflare-launches", "input": { "pages": [], "feeds": ["https://blog.cloudflare.com/rss/"], "question": "Does this announce a new product?" } }'
-
-# Something for the security watch to find
-curl -X POST https://<worker>/v1/push/researchers \
-  -H "Authorization: Bearer $WATCHES_API_TOKEN" -H "content-type: application/json" \
-  -d '{ "json": { "author": "a-researcher", "text": "New vulnerability: RCE in express before 5.2.1 via crafted query strings" } }'
-```
-
-## Status
-
-This example type-checks and bundles. It has not been deployed, so the model calls, Vectorize, Browser Run and the Pi agent have not run against the live services. The library's own behaviour is covered by its tests.
+[Overview](../../README.md)
