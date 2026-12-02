@@ -113,6 +113,8 @@
   }
 
   .text { max-width: 84ch; margin: 0 0 8px; color: var(--ink-2); }
+  .source-summary { margin-top: 16px; }
+  .source-list { padding-left: 1.25em; }
   .text:last-child { margin-bottom: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -328,14 +330,21 @@
   </section>
 
   <section id="current-state" class="sec">
-    <h2 class="sec-title">How it works today</h2>
-    <p class="text">When agents watch the same site independently, each one polls for updates and checks what changed.</p>
+    <h2 class="sec-title">How It Works Today</h2>
+    <p class="text">If 100 agents each check the same page every five minutes, the site receives 28,800 requests a day. Each user also needs a way to detect changes and decide when to start their agent.</p>
     <figure class="figure">
       <div class="svg-wrap">
         <svg id="current-diagram" viewBox="12 96 1040 350" role="group" aria-label="Independent polling by 100 agents"></svg>
       </div>
       <figcaption class="fig-caption">Orange labels mark the work the proposed service would take on.</figcaption>
     </figure>
+    <p class="source-summary text">That example covers one web page. To watch several kinds of sources, a user must connect each one to the same filters and delivery code, or maintain a separate monitor for each.</p>
+    <ul class="source-list text">
+      <li><strong>Feeds, APIs, and searches.</strong> Parse feed entries, track changed API records, and compare successive search results.</li>
+      <li><strong>Web pages.</strong> Compare page text or run a browser to extract values from a rendered page.</li>
+      <li><strong>WebSockets.</strong> Keep a connection open, reconnect when it drops, and handle repeated messages.</li>
+      <li><strong>Email, webhooks, and custom sources.</strong> Route incoming mail, verify signed requests, and accept records from publishers.</li>
+    </ul>
   </section>
 
   <section id="architecture" class="sec">
@@ -441,6 +450,26 @@
       </div>
 
       <div class="stack">
+        <div class="panel" id="effect-consumer">
+          <h3>Read subscription events in a script</h3>
+          <p>Print each update from <code>policy-monitor</code> in a terminal. The SDK reads saved events, then waits for new ones on the same <a href="https://effect.website/">Effect</a> stream.</p>
+          <pre class="code-block"><code><span class="kw">import</span> { Console, Effect, Stream } <span class="kw">from</span> <span class="str">"effect"</span>;
+<span class="kw">import</span> { Subscriptions } <span class="kw">from</span> <span class="str">"cf-subscriptions"</span>;
+
+<span class="kw">const</span> client = <span class="fn">Subscriptions.client</span>({
+  url: process.env.SUBSCRIPTIONS_URL,
+  token: process.env.SUBSCRIPTIONS_API_TOKEN
+});
+
+<span class="kw">const</span> updates = <span class="fn">Subscriptions.events</span>(<span class="str">"policy-monitor"</span>);
+<span class="kw">await</span> <span class="fn">Effect.runPromise</span>(updates.pipe(
+  <span class="fn">Stream.runForEach</span>(event =&gt;
+    <span class="fn">Console.log</span>(event.createdAt, event.data)
+  ),
+  <span class="fn">Effect.provide</span>(client)
+));</code></pre>
+        </div>
+
         <div class="panel">
           <h3>Get events outside Cloudflare</h3>
           <p>An agent connects to <code>/mcp</code> with <a href="https://modelcontextprotocol.io/extensions/events/overview">MCP Events</a>. Claude Code on a laptop is an example.</p>
