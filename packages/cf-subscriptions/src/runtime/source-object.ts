@@ -3,6 +3,7 @@ import { assertPublicUrl } from "../core/ssrf";
 import type { SourceType } from "../core/types";
 import { backoffMs, errorMessage, getPath, nowIso, sha256 } from "../core/util";
 import { log, type SubscriptionsEnv } from "./env";
+import { type PushedObservation, toObservation } from "./ingest";
 import { MAX_BODY_CHARS, type NewObservation, recordObservation } from "./observations";
 import { type Candidate, type HttpCursor, poll, PollError, secret, USER_AGENT } from "./poll";
 
@@ -76,6 +77,26 @@ export interface ConnectionStatus {
 const WATCH_MS = 30_000;
 const MAX_RECONNECT_MS = 60_000;
 
+/** The subprotocol a publisher socket speaks. Offered by clients that authenticate through `Sec-WebSocket-Protocol`. */
+export const PUBLISH_PROTOCOL = "cf-subscriptions.publish.v1";
+
+/** What a publisher sends: a record, and a number of its own choosing to recognize the acknowledgement by. */
+export type PublishFrame = PushedObservation & { readonly seq?: number };
+
+/** What it hears back, once per frame. An acknowledged record is durable; anything else should be sent again. */
+export type PublishReply =
+  | { readonly ack: number | null; readonly observationId: string; readonly duplicate: boolean }
+  | { readonly error: string; readonly seq: number | null; readonly retryable: boolean };
+
+export interface PublisherInfo {
+  readonly connectedAt: string;
+  readonly records: number;
+}
+
+interface Attachment extends PublisherInfo {
+  readonly streamId: string;
+}
+
 /** After this many consecutive failures a source is reported as failing, though polling continues. */
 const FAILING_AFTER = 3;
 const MAX_BACKOFF_MS = 60 * 60_000;
@@ -84,8 +105,9 @@ const HEARTBEAT_MS = 5 * 60_000;
 const SEEN_LIMIT = 5_000;
 
 /**
- * One per distinct source, however many subscriptions consume it: its poller, or for a source
- * that is a stream, the one connection to it.
+ * One per distinct source, however many subscriptions consume it. For a source Subscriptions
+ * acquires itself this is its poller; for `Source.websocket`, the one connection to that stream;
+ * for a `Source.custom` stream, where publishers connect.
  *
  * Everything that changes on every poll lives here: the HTTP cursor, the fingerprints of items
  * already seen, backoff, and an outbox of observations found but not yet handed off. D1 hears
@@ -110,7 +132,82 @@ export class SourceObject extends DurableObject<SubscriptionsEnv> {
       CREATE TABLE IF NOT EXISTS seen (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, observation_id TEXT, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);
     `);
+    // Keepalives are answered without waking the object, so an idle publisher costs nothing.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
+
+  // -- publishing ---------------------------------------------------------------------------
+
+  /**
+   * `GET ?stream=<id>` as a WebSocket upgrade: a publisher. It holds the socket open and writes a
+   * record per frame for as long as it likes; each is acknowledged once R2, D1 and the queue have
+   * it. Nothing is buffered here. A record that was not acknowledged is sent again by the
+   * publisher, and lands on the same observation id if it had in fact arrived.
+   */
+  override async fetch(request: Request): Promise<Response> {
+    const streamId = new URL(request.url).searchParams.get("stream");
+    if (!streamId) return new Response("missing stream", { status: 400 });
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 });
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment({ streamId, connectedAt: nowIso(), records: 0 } satisfies Attachment);
+    // A client that offered subprotocols must be told which one it got, or it drops the connection.
+    const offered = (request.headers.get("sec-websocket-protocol") ?? "").split(",").map((p) => p.trim());
+    const headers = offered.includes(PUBLISH_PROTOCOL) ? { "sec-websocket-protocol": PUBLISH_PROTOCOL } : undefined;
+    return new Response(null, { status: 101, webSocket: pair[0], headers });
+  }
+
+  /** Who is publishing right now. A stream with no one connected can still be written to by request. */
+  publishers(): Array<PublisherInfo> {
+    return this.ctx.getWebSockets().map((socket) => {
+      const { connectedAt, records } = socket.deserializeAttachment() as Attachment;
+      return { connectedAt, records };
+    });
+  }
+
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const reply = (value: PublishReply) => {
+      try {
+        socket.send(JSON.stringify(value));
+      } catch {
+        // The publisher has gone. It will send the record again when it is back.
+      }
+    };
+    const attachment = socket.deserializeAttachment() as Attachment;
+    let frame: PublishFrame;
+    try {
+      frame = JSON.parse(typeof message === "string" ? message : new TextDecoder().decode(message)) as PublishFrame;
+    } catch {
+      return reply({ error: "A frame is one JSON record", seq: null, retryable: false });
+    }
+    const seq = typeof frame?.seq === "number" ? frame.seq : null;
+    let observation: NewObservation;
+    try {
+      observation = await toObservation(attachment.streamId, frame);
+    } catch (cause) {
+      return reply({ error: errorMessage(cause), seq, retryable: false });
+    }
+    try {
+      const { id, created } = await recordObservation(this.env, observation);
+      // Read again: other frames on this socket were handled while this one was being stored.
+      const latest = socket.deserializeAttachment() as Attachment;
+      socket.serializeAttachment({ ...latest, records: latest.records + 1 } satisfies Attachment);
+      reply({ ack: seq, observationId: id, duplicate: !created });
+    } catch (cause) {
+      log("warn", "could not store a published record", { streamId: attachment.streamId, error: errorMessage(cause) });
+      reply({ error: errorMessage(cause), seq, retryable: true });
+    }
+  }
+
+  override webSocketClose(socket: WebSocket, code: number): void {
+    try {
+      socket.close(code === 1005 || code === 1006 ? 1000 : code);
+    } catch {
+      // Already closed.
+    }
+  }
+
+  // -- polling ------------------------------------------------------------------------------
 
   /** Creates or updates the poller. Called whenever the set of subscriptions consuming the source changes. */
   async configure(config: SourceConfig): Promise<void> {

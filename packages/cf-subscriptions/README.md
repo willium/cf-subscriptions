@@ -89,7 +89,7 @@ The built-in sources are the ones Cloudflare can acquire itself. Everything else
 | `Source.websocket` | A message on a stream Subscriptions holds a connection to | `url`, `headers`, `key`, `match` |
 | `Source.email` | A message delivered by Email Routing | `inbox`, `match` |
 | `Source.webhook` | A request to `/in/webhook/<name>` | `name`, `verify`, `match` |
-| `Source.custom` | Whatever you push to `/v1/push/<name>` | `name`, `match` |
+| `Source.custom` | A record published to the stream `/v1/streams/<name>` | `name`, `match` |
 
 ```ts
 Source.web({
@@ -468,7 +468,8 @@ From another Worker, pass a service binding's fetch so the call never leaves Clo
 | `Subscriptions.events(subscription, { cursor })` | A `Stream` of events: history after the cursor, then live |
 | `Subscriptions.replay(subscription, { from, to, version })`, `Subscriptions.replayStatus(id)` | |
 | `Subscriptions.label(subscription, observationId, relevant)` | |
-| `Subscriptions.push(name, observation)` | Feed a custom source |
+| `Subscriptions.push(name, record)` | Publish one record to a stream |
+| `Publisher.connect({ url, token }, name)` | Hold a socket open to a stream and publish to it: `publish(record)`, `writable`, `close()` |
 | `Subscriptions.operatorSecret(url)` | The signing secret for a remote operator |
 | `Subscriptions.sync()` | Register code-defined subscriptions after a deploy |
 
@@ -556,11 +557,13 @@ Calling `events/subscribe`, `events/poll`, or `events/stream` against a deployed
 For something Cloudflare cannot acquire itself—a social network's API, a mailbox behind OAuth, a browser on your own machine—there are two ways in:
 
 - **Serve a stream ([`Source.websocket`](#streams)):** expose a WebSocket (e.g. behind a Cloudflare Tunnel) and let Subscriptions connect on demand. Your connector holds no Cloudflare credentials and stays idle when nothing subscribes. See [`examples/local-x-stream`](../../examples/local-x-stream/README.md).
-- **Push observations (`Source.custom`):** push over HTTP to `/v1/push/<name>` when outbound-only requests are simpler.
+- **Publish to a stream (`Source.custom`):** hold a publisher socket open to `/v1/streams/<name>`, or send one record at a time over HTTP, when outbound-only connections are simpler.
 
-A custom source has no poller. Something of yours pushes observations in, and the subscription does not know the difference.
+A custom source has no poller. It reads a **stream**: a named, retained log that something of yours publishes to. The subscription does not know the difference.
 
-Declare it with the shape of what you will push, and match on that shape:
+A stream belongs to neither side. It exists from the first time a publisher or subscription names it. A publisher can write before anyone subscribes, and those records are retained so a later subscription can replay them.
+
+Declare the source with the shape of what will be published, and match on that shape:
 
 ```ts
 Source.custom<{ author: string; text: string; isRepost?: boolean }>({
@@ -569,40 +572,58 @@ Source.custom<{ author: string; text: string; isRepost?: boolean }>({
 })
 ```
 
-Then push to it by name:
+A process that keeps running holds a publisher open and writes a record whenever it has one:
+
+```ts
+import { Publisher } from "cf-subscriptions";
+
+const researchers = await Publisher.connect({ url: SUBSCRIPTIONS_URL, token: SUBSCRIPTIONS_API_TOKEN }, "researchers");
+
+for await (const post of posts()) {
+  await researchers.publish({ json: { author: post.author, text: post.text }, itemKey: post.id });
+}
+// or, if what you have is already a stream of records:
+await records.pipeTo(researchers.writable);
+```
+
+`publish` resolves when the record is stored. The publisher reconnects by itself, and sends again whatever was not acknowledged; a record that had in fact arrived is recognized and nothing runs twice. `GET /v1/streams/researchers` lists who is connected.
+
+On the wire this is one WebSocket to `/v1/streams/<name>`, a JSON record per frame with a `seq` of the publisher's choosing, and a reply per frame: `{ "ack": seq, "observationId", "duplicate" }` or `{ "error", "seq", "retryable" }`. A client that cannot set headers offers the token as a subprotocol: `["cf-subscriptions.publish.v1", "bearer.<base64url token>"]`. `ping` is answered with `pong` without waking anything.
+
+For a single record, a request does the same:
 
 ```sh
-curl -X POST https://<worker>/v1/push/researchers \
+curl -X POST https://<worker>/v1/streams/researchers \
   -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN" -H "content-type: application/json" \
   -d '{ "json": { "author": "researcher1", "text": "New vulnerability in libfoo" }, "itemKey": "post-123" }'
 ```
 
-A browser you run yourself is the same thing. Push the page it rendered as HTML, and selectors work as they do for `Source.web`:
+A browser you run yourself is the same thing. Publish the page it rendered as HTML, and selectors work as they do for `Source.web`:
 
 ```ts
 // On your own machine, on whatever schedule you like.
+const myBrowser = await Publisher.connect({ url: SUBSCRIPTIONS_URL, token: SUBSCRIPTIONS_API_TOKEN }, "my-browser");
 const page = await browser.newPage();
-await page.goto(url);
-await fetch(`${SUBSCRIPTIONS_URL}/v1/push/my-browser`, {
-  method: "POST",
-  headers: { authorization: `Bearer ${SUBSCRIPTIONS_API_TOKEN}`, "content-type": "application/json" },
-  body: JSON.stringify({ itemKey: url, url, contentType: "text/html", body: await page.content() }),
-});
+for (;;) {
+  await page.goto(url);
+  await myBrowser.publish({ itemKey: url, url, contentType: "text/html", body: await page.content() });
+  await new Promise((r) => setTimeout(r, 60_000));
+}
 ```
 
 | Field | |
 |---|---|
 | `body` or `json` | The content: raw text, or a JSON value. One is required. |
-| `itemKey` | What identifies the item at its source. Defaults to a hash of the content, so pushing the same content twice is one observation. |
+| `itemKey` | What identifies the item at its source. Defaults to a hash of the content, so publishing the same content twice is one observation. |
 | `contentType` | Defaults to `application/json` for `json` and `text/plain` for `body`. Use `text/html` for a page. |
 | `url`, `publishedAt`, `metadata` | Optional. `metadata.from` and `metadata.subject` are what `match.from` and `match.subject` check. |
 
 | Custom source condition | Behavior or alternative |
 |---|---|
-| No subscription declares the name | Push returns 404 |
-| Connector stops sending | No stale-source detection: the source has no schedule |
+| No subscription reads the stream yet | The stream is created, idle, and retains what is published for a later subscription to replay |
+| Publisher stops sending | No stale-source detection: the stream has no schedule. `GET /v1/streams/<name>` shows who is connected |
 | Scheduled acquisition is required | Use `Source.browser`, or expose an HTTP connector as `Source.api` |
-| Access needs local cookies, a private network, or a passkey | Serve a local stream over a tunnel (`Source.websocket`) or push its output (`Source.custom`) |
+| Access needs local cookies, a private network, or a passkey | Serve a local stream over a tunnel (`Source.websocket`) or publish its output (`Source.custom`) |
 
 Webhooks from third parties go to `POST /in/webhook/<name>` with no bearer token; declare `verify` on the source so they are authenticated by signature.
 

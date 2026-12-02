@@ -139,7 +139,7 @@ export interface WebhookOptions {
 }
 
 export interface CustomOptions {
-  /** Observations are pushed to `/v1/push/<name>`. */
+  /** The stream to read. Publishers write to `/v1/streams/<name>`. */
   readonly name: string;
   readonly match?: MatchConfig;
 }
@@ -366,9 +366,11 @@ export const Source = {
     stream([{ spec: spec("webhook", { name: options.name, verify: options.verify }), match: options.match }]),
 
   /**
-   * A source you feed yourself, by pushing observations to `/v1/push/<name>`. This is how
-   * anything Cloudflare cannot acquire natively gets in: a social network's API, a mailbox behind
-   * OAuth, a browser on your own machine. `T` is the shape of the JSON you push.
+   * A stream you feed yourself: a named log that a `Publisher` holds a socket to, or that takes
+   * one record per `POST /v1/streams/<name>`. This is how anything Cloudflare cannot acquire
+   * natively gets in: a social network's API, a mailbox behind OAuth, a browser on your own
+   * machine. The stream exists whether or not anything publishes or subscribes yet, and any
+   * number of subscriptions can read it. `T` is the shape of the JSON published.
    */
   custom: <T = unknown>(options: CustomOptions): SourceStream<T> =>
     stream([{ spec: spec("custom", { name: options.name }), match: options.match }]),
