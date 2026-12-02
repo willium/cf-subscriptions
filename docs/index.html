@@ -131,28 +131,6 @@
   /* ---- Embedded Architecture Figure ---- */
   /* No frame: the tabs and the diagram sit on the page and use its full width. */
   .figure { margin: 0; }
-  .source-map { margin: 24px 0 0; max-width: 840px; }
-  .source-map figcaption { font-size: 15px; font-weight: 600; }
-  .source-map fieldset { display: flex; flex-wrap: wrap; gap: 4px 18px; border: 0; margin: 6px 0 12px; padding: 0; }
-  .source-map label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
-  .source-map input { margin: 0; accent-color: var(--blue); }
-  .source-paths { --branch: 24px; display: grid; grid-template-columns: minmax(0, 2fr) var(--branch) minmax(0, 1fr); align-items: stretch; }
-  .source-step { grid-column: 1; display: grid; grid-template-columns: 8em 1fr; align-items: center; gap: 8px; position: relative; margin: 3px 0; padding: 5px 10px; border: 1px solid var(--border); border-radius: 5px; font-size: 12px; color: var(--ink-2); }
-  .source-step strong { color: var(--ink); }
-  .source-step::after, .delivery-step::before { content: ""; position: absolute; top: 50%; width: var(--branch); border-top: 1px solid #94A3B8; }
-  .source-step::after { left: 100%; }
-  .source-join { grid-column: 2; border-right: 1px solid #94A3B8; }
-  .source-join.first { align-self: end; height: 50%; }
-  .source-join.last { align-self: start; height: 50%; }
-  .delivery-step { grid-column: 3; align-self: center; position: relative; text-align: center; padding: 5px 8px; font-size: 12px; font-weight: 600; border: 1px solid var(--blue-border); border-radius: 5px; background: var(--blue-soft); color: var(--blue); }
-  .delivery-shared { margin-left: var(--branch); }
-  .delivery-step::before { right: 100%; }
-  .delivery-separate, .source-map:has(input[value="separate"]:checked) :is(.source-join, .delivery-shared) { display: none; }
-  .source-map:has(input[value="separate"]:checked) .delivery-separate { display: block; }
-  @media (max-width: 600px) {
-    .source-paths { --branch: 12px; }
-    .source-step { grid-template-columns: 1fr; gap: 0; }
-  }
   .fig-bar { margin: 0 0 12px -10px; }
   .view-tabs {
     display: flex;
@@ -351,21 +329,12 @@
 
   <section id="current-state" class="sec">
     <h2 class="sec-title">How It Works Today</h2>
-    <p class="text">If 100 agents each check the same page every five minutes, the site receives 28,800 requests a day. Each user also needs a way to detect changes and decide when to start their agent.</p>
-    <figure class="figure">
+    <p class="text">An agent may watch hundreds of sources. Today, each source type needs a connection. Rules decide which changes wake the agent.</p>
+    <figure class="figure" id="source-paths">
       <div class="svg-wrap">
-        <svg id="current-diagram" viewBox="12 96 1040 350" role="group" aria-label="Independent polling by 100 agents"></svg>
+        <svg id="current-diagram" viewBox="12 96 1040 350" role="group" aria-label="One site gets 28,800 requests a day when 100 agents check it independently every five minutes."></svg>
       </div>
       <figcaption class="fig-caption">Orange labels mark the work the proposed service would take on.</figcaption>
-    </figure>
-    <figure class="source-map" id="source-paths">
-      <figcaption>Many sources, one agent</figcaption>
-      <fieldset>
-        <legend class="sr-only">How the user connects the sources</legend>
-        <label><input type="radio" name="monitor-layout" value="shared" checked> Share filters and delivery</label>
-        <label><input type="radio" name="monitor-layout" value="separate"> Run separate monitors</label>
-      </fieldset>
-      <div class="source-paths"></div>
     </figure>
   </section>
 
@@ -884,41 +853,9 @@
 
   const gGap = document.getElementById('current-diagram');
 
-  const sourcePaths = document.querySelector('.source-paths');
-  const sources = [
-    ['Feeds', 'Parse RSS or Atom entries'],
-    ['APIs', 'Track changes by record ID'],
-    ['Searches', 'Compare results between searches'],
-    ['Web pages', 'Compare text or render a page'],
-    ['WebSockets', 'Reconnect and remove duplicates'],
-    ['Email', 'Route and parse incoming mail'],
-    ['Webhooks', 'Verify request signatures'],
-    ['Custom sources', 'Accept records from a publisher']
-  ];
-  function pathCell(className, row, text = '') {
-    const cell = document.createElement('div');
-    cell.className = className;
-    cell.style.gridRow = row;
-    cell.textContent = text;
-    sourcePaths.append(cell);
-    return cell;
-  }
-  sources.forEach(([source, work], index) => {
-    const row = index + 1;
-    const step = pathCell('source-step', row);
-    const label = document.createElement('strong');
-    label.textContent = source;
-    step.append(label, document.createTextNode(work));
-    const join = pathCell('source-join', row);
-    if (row === 1) join.classList.add('first');
-    if (row === sources.length) join.classList.add('last');
-    pathCell('delivery-step delivery-separate', row, 'Filter → Send to agent');
-  });
-  pathCell('delivery-step delivery-shared', `1 / span ${sources.length}`, 'Filter → Send to agent');
-
   // The site that every agent polls.
-  el('text', { class: 'col-lbl', x: 30, y: 122 }, gGap, 'The source');
-  const orig = box(gGap, 30, 132, 200, 280, 'card-err');
+  el('text', { class: 'col-lbl', x: 30, y: 122 }, gGap, 'Sources');
+  const orig = box(gGap, 30, 132, 200, 210, 'card-err');
   icon(orig, 'browser', 14, 16, '#FEE2E2', '#B91C1C');
   el('text', { class: 't-h', x: 48, y: 28 }, orig, 'One site');
   el('text', { class: 't-s', x: 48, y: 43 }, orig, 'acme.io');
@@ -926,14 +863,20 @@
   el('text', { x: 14, y: 98, style: 'font-size:28px;font-weight:700;fill:#B91C1C;letter-spacing:-0.02em' }, orig, '28,800');
   el('text', { class: 't-s', x: 14, y: 116 }, orig, 'requests each day');
   el('text', { class: 't-s', x: 14, y: 132 }, orig, '100 agents, one poll every 5 min');
-  el('path', { d: 'M14,152 H186', stroke: '#F5B7B7', 'stroke-width': 1 }, orig);
+  el('path', { d: 'M14,144 H186', stroke: '#F5B7B7', 'stroke-width': 1 }, orig);
   ['Most requests find no change', 'The site cannot identify agents', 'The site cannot bill agents'].forEach((line, i) =>
-    el('text', { class: 't-m', x: 14, y: 178 + i * 22, style: 'fill:#991B1B' }, orig, line));
+    el('text', { class: 't-m', x: 14, y: 162 + i * 18, style: 'fill:#991B1B' }, orig, line));
 
   el('path', { class: 'edge-red', d: 'M284,252 H236', 'marker-end': 'url(#a-red)' }, gGap);
   el('text', { class: 't-m', x: 260, y: 244, 'text-anchor': 'middle', style: 'fill:#B91C1C' }, gGap, 'GET');
   el('path', { class: 'edge-poll', d: 'M234,292 H282', 'marker-end': 'url(#a-slate)' }, gGap);
   el('text', { class: 't-m', x: 260, y: 308, 'text-anchor': 'middle' }, gGap, 'HTML');
+
+  const otherSources = box(gGap, 30, 352, 200, 68);
+  el('text', { class: 't-h', x: 14, y: 20 }, otherSources, 'Other sources');
+  el('text', { class: 't-s', x: 14, y: 39 }, otherSources, 'Feeds, APIs, searches, WebSockets');
+  el('text', { class: 't-s', x: 14, y: 54 }, otherSources, 'Email, webhooks, custom streams');
+  el('path', { class: 'edge', d: 'M230,386 H284', 'marker-end': 'url(#a-slate)' }, gGap);
 
   // The monitoring stack for one agent. The outlines show what gets duplicated when agents monitor independently.
   for (const d of [12, 6]) el('rect', { x: 288 + d, y: 118 + d, width: 542, height: 306, rx: 9, fill: '#F5F9FF', stroke: '#0051C3', 'stroke-opacity': 0.22, 'stroke-width': 1.25 }, gGap);
