@@ -339,7 +339,7 @@
         </div>
       </div>
       <div class="svg-wrap">
-        <svg id="diagram" viewBox="12 -40 1040 668" role="img" aria-label="Diagram of Cloudflare Subscriptions: sources, Cloudflare, and destinations"></svg>
+        <svg id="diagram" viewBox="12 -40 1040 692" role="group" aria-label="Diagram of Cloudflare Subscriptions: sources, Cloudflare, and destinations"></svg>
       </div>
       <figcaption class="fig-caption">
         <span id="figNote"></span>
@@ -596,13 +596,11 @@
 
   // Across the top: what happens to an event in each column.
   const FLOW = [[16, 'Sources send events'], [256, 'Cloudflare stores each event'], [504, 'Subscriptions filter events'], [822, 'Destinations receive events']];
-  const flowLabels = FLOW.map(([x, label]) => {
-    el('rect', { x, y: -26, width: 10, height: 10, rx: 1.5, transform: `rotate(45 ${x + 5} -21)`, fill: '#F6821F' }, gArch);
-    return el('text', { x: x + 16, y: -17, style: 'font-size:12.5px;font-weight:600;fill:var(--ink)' }, gArch, label);
-  });
+  const flowLabels = FLOW.map(([x, label]) =>
+    el('text', { x, y: -17, style: 'font-size:12.5px;font-weight:600;fill:var(--ink)' }, gArch, label));
   // Arrows between the labels, drawn once the font has loaded so that each starts where its label ends.
   document.fonts.ready.then(() => flowLabels.slice(0, -1).forEach((t, i) => {
-    const x1 = FLOW[i][0] + 16 + t.getComputedTextLength() + 10, x2 = FLOW[i + 1][0] - 8;
+    const x1 = FLOW[i][0] + t.getComputedTextLength() + 10, x2 = FLOW[i + 1][0] - 8;
     el('path', { class: 'edge', d: `M${x1},-21 H${x2}`, 'marker-end': 'url(#a-slate)' }, gArch);
   }));
 
@@ -639,7 +637,7 @@
       { ic: 'mac',    ...GREY, t: 'WebSocket streams', s: 'Any server or computer', stream: true },
       { ic: 'rss',    ...GREY, t: 'Feeds and sitemaps', s: 'RSS and Atom' },
       { ic: 'api',    ...GREY, t: 'APIs', s: 'JSON and other formats' },
-      { ic: 'web',    ...GREY, t: 'Searches and web pages', s: 'Web Search, Browser Run' }
+      { ic: 'web',    ...GREY, t: 'Searches and web pages', s: 'Web Search, Browser Run', compareMonitors: true }
     ] }
   ];
   for (const grp of SOURCE_GROUPS) {
@@ -647,10 +645,18 @@
     const joined = [];
     grp.cards.forEach((p, i) => {
       const y = grp.y + 10 + i * 47, cy = y + 21;
-      const c = box(grp.g, 16, y, 194, 42, p.proposed ? 'card-prop' : 'card');
+      const c = box(grp.g, 16, y, 194, p.compareMonitors ? 76 : 42, p.proposed ? 'card-prop' : 'card');
       icon(c, p.ic, 10, 9, p.bg, p.col);
       el('text', { class: 't-h', x: 42, y: 19 }, c, p.t);
       el('text', { class: 't-s', x: 42, y: 33 }, c, p.s);
+      if (p.compareMonitors) {
+        el('text', { class: 't-s', x: 10, y: 52 }, c, 'Similar alerts for new search results');
+        const links = el('text', { class: 't-s', x: 10, y: 67 }, c);
+        const attrs = { target: '_blank', rel: 'noopener', fill: 'var(--blue)', 'text-decoration': 'underline' };
+        el('a', { ...attrs, href: 'https://exa.ai/blog/monitors-v2' }, links, 'Exa Monitors');
+        el('tspan', {}, links, ' and ');
+        el('a', { ...attrs, href: 'https://parallel.ai/products/monitor' }, links, 'Parallel Monitor');
+      }
       // A stream is a connection that Cloudflare keeps open, so it has its own solid line.
       if (p.stream) el('path', { class: 'edge', d: `M210,${cy} H231 V290 H252`, 'marker-end': 'url(#a-slate)' }, grp.g);
       else joined.push(cy);
@@ -724,9 +730,10 @@
     for (const r of reads) rx += badge(c, r, rx, 31, '#F8F9FB', '#DCE1E9', '#475569') + 5;
 
     const py = 74;
-    el('path', { d: `M14,${py} H242`, stroke: color, 'stroke-opacity': 0.45, 'stroke-width': 1.6 }, c);
     const gap = steps.length === 4 ? 54 : 68;
     const cw = steps.length === 4 ? 48 : 58;
+    const pathEnd = droppedAt == null ? 272 : 14 + droppedAt * gap + cw / 2;
+    el('path', { d: `M0,${py} H${pathEnd}`, stroke: color, 'stroke-width': 1.6 }, c);
     steps.forEach((s, i) => {
       const sx = 14 + i * gap;
       const isDrop = droppedAt === i;
@@ -747,15 +754,16 @@
       el('text', { class: 'uses', x: (x1 + x2) / 2, y: py + 29 }, c, product);
       i = j;
     }
-    el('rect', { x: 246, y: py - 6.5, width: 13, height: 13, rx: 1.5, transform: `rotate(45 252.5 ${py})`, fill: droppedAt == null ? color : '#FFFFFF', stroke: color, 'stroke-width': 1.6 }, c);
-    el('text', { class: 't-s', x: 252.5, y: py - 15, 'text-anchor': 'middle', style: 'font-size:9.5px' }, c, 'event');
+    const lastStep = droppedAt ?? (steps.length - 1);
+    el('text', { class: 't-s', x: 14 + lastStep * gap + cw / 2, y: py - 16, 'text-anchor': 'middle' }, c,
+      droppedAt == null ? 'Passes' : 'Stops here');
     el('text', { class: 't-s', x: 14, y: h - 14 }, c, note);
     el('path', { class: 'edge', d: `M512,98 V106 H492 V${y + py} H502`, 'marker-end': 'url(#a-slate)' }, gSub);
   }
 
   subCard(128, 134, 'security-triage', '#0A7B53', ['Stream', 'API'], ['match', 'dedupe', 'Clairic', 'Clef'], 'Event passed. Starts the agent and a Workflow.', null);
   subCard(272, 134, 'pricing-intel',   '#5B21B6', ['Partner', 'Search', 'Page'], ['match', 'dedupe', 'Clef-f'], 'Event passed. Starts Claude Code.', null);
-  subCard(416, 134, 'policy-monitor',  '#0051C3', ['Site', 'Feed'], ['match', 'Clairic', 'count≥2'], 'Event stopped at match. No model ran.', 0);
+  subCard(416, 134, 'policy-monitor',  '#0051C3', ['Site', 'Feed'], ['match', 'Clairic', 'count≥2'], 'The event failed the match. Later steps are skipped.', 0);
 
   // Column 4: User-Land Cloudflare + MCP Events Harnesses
   const MCP_EVENTS = 'https://modelcontextprotocol.io/extensions/events/overview';
@@ -789,7 +797,6 @@
 
   el('path', { class: 'edge-green', d: 'M776,202 H794 V75 H818', 'marker-end': 'url(#a-green)' }, gDest);
   el('path', { class: 'edge-green', d: 'M776,202 H794 V149 H818', 'marker-end': 'url(#a-green)' }, gDest);
-  el('path', { class: 'edge-blue', d: 'M776,490 H798 V297 H818', 'marker-end': 'url(#a-blue)' }, gDest);
   el('path', { class: 'edge-mcp', d: 'M776,346 H796 V425 H818', 'marker-end': 'url(#a-violet)' }, gDest);
   el('path', { class: 'edge-mcp', d: 'M776,346 H796 V511 H818', 'marker-end': 'url(#a-violet)' }, gDest);
 
@@ -979,7 +986,7 @@
     full: { scene: 'arch', focus: ALL, note: 'Events move from sources on the left to destinations on the right. The user creates each subscription. Cloudflare runs it.' },
     gap: { scene: 'gap', focus: [], note: 'Without Subscriptions, each user builds and runs 12 parts. The orange label is the Cloudflare product that does the part.' },
     publish: { scene: 'pub', focus: [], note: 'A publisher adds a site as a source and sets a rule for each path. Cloudflare applies the rules to each subscriber.' },
-    narrow: { scene: 'arch', focus: ['g-store', 'g-sub', 'g-strip'], note: 'Cloudflare stores each change, then puts a message on a queue. A Worker takes the message and runs the subscriptions that read the source. Rules remove most changes before a model runs.' },
+    narrow: { scene: 'arch', focus: ['g-store', 'g-sub', 'g-strip'], note: 'Cloudflare stores each event and queues it for filtering. Follow each line from left to right. In policy-monitor, the event stops at the first rule. Only events that pass all steps reach a destination.' },
     mcp: { scene: 'arch', focus: ['g-sub', 'g-dest', 'g-strip'], note: 'An agent on Cloudflare gets each event through RPC. An agent outside Cloudflare gets each event through MCP.' }
   };
 
@@ -996,7 +1003,7 @@
     });
     for (const [name, layer] of Object.entries({ arch: gArch, gap: gGap, pub: gPub })) layer.classList.toggle('scene-hidden', v.scene !== name);
     // Each scene has its own height, so a short scene leaves no empty band on the page.
-    svg.setAttribute('viewBox', { arch: '12 -40 1040 668', gap: '12 96 1040 440', pub: '12 62 1040 518' }[v.scene]);
+    svg.setAttribute('viewBox', { arch: '12 -40 1040 692', gap: '12 96 1040 440', pub: '12 62 1040 518' }[v.scene]);
     if (v.scene === 'arch') {
       for (const id of ALL) document.getElementById(id).classList.toggle('muted', !v.focus.includes(id));
     }
