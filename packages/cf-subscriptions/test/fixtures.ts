@@ -61,6 +61,8 @@ const ourDependencies = new Set(["libfoo", "left-pad"]);
 export const handled: Array<SubscriptionEvent<typeof Vulnerability.Type>> = [];
 
 export const security = Subscription.define("software-security", {
+  description: "Credible vulnerabilities affecting our dependencies.",
+  output: Vulnerability,
   stream: Stream.mergeAll(
     [
       Source.rss({ url: "https://feeds.example.com/advisories.xml", every: "30 seconds" }),
@@ -87,6 +89,7 @@ export const security = Subscription.define("software-security", {
 });
 
 export const monitor = Subscription.template("page-monitor", {
+  description: "Watch pages for mentions of a keyword.",
   input: Schema.Struct({ pages: Schema.Array(Schema.String), keyword: Schema.String }),
   build: (config) =>
     Source.web({ urls: config.pages, every: "1 minute" }).pipe(

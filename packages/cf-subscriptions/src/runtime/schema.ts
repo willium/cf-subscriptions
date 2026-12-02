@@ -184,6 +184,14 @@ const MIGRATIONS: ReadonlyArray<{ readonly id: number; readonly statements: Read
       )`,
     ],
   },
+  {
+    id: 2,
+    statements: [
+      `ALTER TABLE destinations ADD COLUMN expires_at TEXT`,
+      `ALTER TABLE destinations ADD COLUMN secret_enc TEXT`,
+      `CREATE INDEX destinations_expires ON destinations (expires_at) WHERE expires_at IS NOT NULL`,
+    ],
+  },
 ];
 
 let migrated: WeakSet<D1Database> | undefined;

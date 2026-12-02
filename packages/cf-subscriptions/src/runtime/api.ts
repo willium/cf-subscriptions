@@ -111,7 +111,10 @@ export function api(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono<Conte
     const [version, sources, destinations, versions, funnel] = await Promise.all([
       subscription.active_version_id ? db.prepare("SELECT * FROM subscription_versions WHERE id = ?").bind(subscription.active_version_id).first<VersionRow>() : null,
       db.prepare("SELECT s.*, ss.cadence_ms FROM subscription_sources ss JOIN sources s ON s.id = ss.source_id WHERE ss.subscription_id = ?").bind(subscription.id).all<SourceRow>(),
-      db.prepare("SELECT * FROM destinations WHERE subscription_id = ? ORDER BY created_at").bind(subscription.id).all<DestinationRow>(),
+      db
+        .prepare("SELECT id, subscription_id, type, config, origin, status, expires_at, created_at FROM destinations WHERE subscription_id = ? ORDER BY created_at")
+        .bind(subscription.id)
+        .all<DestinationRow>(),
       db.prepare("SELECT id, version, created_at, handler_ref FROM subscription_versions WHERE subscription_id = ? ORDER BY version DESC LIMIT 20").bind(subscription.id).all(),
       stepFunnel(db, subscription.id, subscription.active_version_id),
     ]);
@@ -180,8 +183,8 @@ export function api(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono<Conte
   });
 
   app.delete("/v1/destinations/:id", async (c) => {
-    const result = await c.env.DB.prepare("DELETE FROM destinations WHERE id = ? AND origin = 'api'").bind(c.req.param("id")).run();
-    if (result.meta.changes === 0) throw new UserError("No destination with that id was created through the API", 404);
+    const result = await c.env.DB.prepare("DELETE FROM destinations WHERE id = ? AND origin IN ('api', 'mcp')").bind(c.req.param("id")).run();
+    if (result.meta.changes === 0) throw new UserError("No destination with that id was created through the API or MCP", 404);
     return c.json({ deleted: c.req.param("id") });
   });
 
@@ -458,8 +461,9 @@ export async function reconcile(runtime: Runtime): Promise<{ deliveries: number;
   return { deliveries: due.results.length, runs: stuck.results.length, staleSources };
 }
 
-/** Deletes observations older than the longest retention any subscription consuming their source asked for. */
+/** Deletes expired MCP webhook destinations and observations older than the longest requested retention. */
 export async function expire(env: SubscriptionsEnv): Promise<number> {
+  await env.DB.prepare("DELETE FROM destinations WHERE origin = 'mcp' AND expires_at IS NOT NULL AND expires_at <= ?").bind(nowIso()).run();
   const rows = await env.DB.prepare(
     `SELECT o.id, o.r2_key FROM observations o
      WHERE o.observed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || COALESCE(

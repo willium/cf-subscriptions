@@ -6,6 +6,7 @@ import { dashboard } from "./runtime/dashboard";
 import { attemptDelivery } from "./runtime/deliver";
 import { log, type SubscriptionsEnv } from "./runtime/env";
 import { receiveEmail } from "./runtime/ingest";
+import { mcp } from "./runtime/mcp";
 import { processObservation } from "./runtime/process";
 import { type Registry, syncIfStale } from "./runtime/registry";
 import { finishReplay, replayPage, type ReplaySummary } from "./runtime/replay";
@@ -53,12 +54,13 @@ function worker(options: WorkerOptions = {}): ExportedHandler<SubscriptionsEnv> 
   installed = { registry, options };
   const runtimeFor = (env: SubscriptionsEnv): Runtime => makeRuntime(env, registry, options);
   const management = api(runtimeFor);
+  const mcpServer = mcp(runtimeFor);
   const pages = dashboard(runtimeFor);
 
   return {
     fetch(request, env, ctx) {
       const { pathname } = new URL(request.url);
-      const app = pathname.startsWith("/v1/") || pathname.startsWith("/in/") ? management : pages;
+      const app = pathname === "/mcp" || pathname.startsWith("/mcp/") ? mcpServer : pathname.startsWith("/v1/") || pathname.startsWith("/in/") ? management : pages;
       return app.fetch(request, env, ctx);
     },
 
