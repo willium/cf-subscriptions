@@ -4,8 +4,9 @@ import breaking from "./subscriptions/breaking";
 import security from "./subscriptions/security";
 
 /**
- * One push source (`x-notifications`) fed by a local Playwright process on your Mac, fanned out to
- * multiple independent subscriptions and any runtime-created plans or template instances.
+ * One stream, served by a local Playwright process on your Mac and reached through a tunnel, read
+ * by multiple independent subscriptions and any runtime-created plans or template instances.
+ * Nothing in this Worker receives anything from the Mac: Subscriptions connects out to it.
  */
 export default Subscriptions.worker({
   subscriptions: [breaking, security],

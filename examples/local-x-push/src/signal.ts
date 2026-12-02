@@ -1,6 +1,3 @@
-/** Name of the shared push source fed by the local Mac bridge. */
-export const X_SOURCE_NAME = "x-notifications";
-
 /** Raw notification captured from x.com in the local browser. */
 export interface RawXNotification {
   readonly title: string;
@@ -10,12 +7,15 @@ export interface RawXNotification {
   readonly receivedAt?: string;
 }
 
-/** Structured payload stored on each observation from the local x.com bridge. */
+/** One message of the bridge's stream: a notification, as every subscription sees it. */
 export interface XSignal {
+  /** The notification's tag, or the post's URL. The same post announced twice is one observation. */
+  readonly id?: string;
   readonly title: string;
   readonly text: string;
   readonly handle?: string;
   readonly url?: string;
+  readonly receivedAt?: string;
 }
 
 /** Extracts an `@handle` from an x.com notification title such as `"Deadline (@DEADLINE) posted"`. */
@@ -24,24 +24,17 @@ export function extractHandle(title: string): string | undefined {
   return match ? `@${match[1]!.toLowerCase()}` : undefined;
 }
 
-/** Normalizes a browser push notification into the body accepted by `POST /v1/push/x-notifications`. */
-export function toPushPayload(notification: RawXNotification) {
+/** A browser push notification as a message of the stream. */
+export function toSignal(notification: RawXNotification): XSignal {
   const handle = extractHandle(notification.title);
   const url = notification.url && /^https?:\/\//i.test(notification.url) ? notification.url : undefined;
-  const json: XSignal = {
+  const id = notification.tag || url;
+  return {
+    ...(id ? { id } : {}),
     title: notification.title.trim(),
     text: notification.body.trim(),
     ...(handle ? { handle } : {}),
     ...(url ? { url } : {}),
-  };
-  return {
-    itemKey: notification.tag || url || undefined,
-    url,
-    publishedAt: notification.receivedAt,
-    json,
-    metadata: {
-      ...(handle ? { from: handle } : {}),
-      title: json.title,
-    },
+    ...(notification.receivedAt ? { receivedAt: notification.receivedAt } : {}),
   };
 }

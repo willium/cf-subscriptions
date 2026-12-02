@@ -44,7 +44,7 @@ export class PollError extends Error {
   }
 }
 
-const USER_AGENT = "cf-subscriptions/0.1 (+https://developers.cloudflare.com/workers/)";
+export const USER_AGENT = "cf-subscriptions/0.1 (+https://developers.cloudflare.com/workers/)";
 const TIMEOUT_MS = 20_000;
 
 export async function poll(
@@ -254,7 +254,7 @@ function browser(env: SubscriptionsEnv): BrowserBinding {
  * Reads a secret a source named. Subscriptions' own secrets are never handed out: a plan is data
  * anyone with the API token can write, and a browser script could send what it is given anywhere.
  */
-function secret(env: SubscriptionsEnv, name: string): string {
+export function secret(env: SubscriptionsEnv, name: string): string {
   if (name.startsWith("SUBSCRIPTIONS_")) throw new PollError(`Secret "${name}" belongs to Subscriptions and cannot be given to a source`);
   const value = binding<string>(env, name);
   if (typeof value !== "string") throw new PollError(`Secret "${name}" is not set on this Worker`);

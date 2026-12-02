@@ -1,6 +1,6 @@
 import { Schema, Stream } from "effect";
-import { Clairic, Clef, Destination, Source, Subscription } from "cf-subscriptions";
-import { X_SOURCE_NAME, type XSignal } from "../signal";
+import { Clairic, Clef, Destination, Subscription } from "cf-subscriptions";
+import { xNotifications } from "../source";
 
 export const SecurityTip = Schema.Struct({
   product: Schema.String.annotate({ description: "Affected software, library, or vendor" }),
@@ -9,15 +9,12 @@ export const SecurityTip = Schema.Struct({
 });
 
 /**
- * Subscription 2: consumes the exact same `x-notifications` source as `x-breaking-news`, with
+ * Subscription 2: reads the exact same stream as `x-breaking-news`, over the same connection, with
  * completely independent matching, extraction, and destination.
  */
 export default Subscription.define("x-security-tips", {
-  stream: Source.custom<XSignal>({
-    name: X_SOURCE_NAME,
-    match: {
-      contains: ["CVE-", "0day", "zero-day", "RCE", "vulnerability", "compromised"],
-    },
+  stream: xNotifications({
+    contains: ["CVE-", "0day", "zero-day", "RCE", "vulnerability", "compromised"],
   }).pipe(
     Subscription.persist({ retention: "90 days" }),
     Subscription.deduplicate(),

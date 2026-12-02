@@ -75,7 +75,7 @@ Changing a code-defined subscription means deploying. Each deploy becomes a new 
 
 ## Sources
 
-Each `Source.*` call returns a stream of observations. Polled sources share one poller per distinct source, however many subscriptions use it, at the fastest cadence any of them asks for.
+Each `Source.*` call returns a stream of observations. Polled sources share one poller per distinct source, however many subscriptions use it, at the fastest cadence any of them asks for. A WebSocket source shares one connection the same way.
 
 The built-in sources are the ones Cloudflare can acquire itself. Everything else is a [custom source](#feeding-a-source-from-outside) that something of yours pushes to, so there are no per-service API wrappers in the library.
 
@@ -86,6 +86,7 @@ The built-in sources are the ones Cloudflare can acquire itself. Everything else
 | `Source.api` | A new item, or a change to the whole response | `url`, `method`, `headers`, `body`, `items`, `key`, `every`, `backfill`, `match` |
 | `Source.search` | A result that was not in the results before | `query` or `queries`, `provider`, `limit`, `gateway`, `every`, `backfill`, `match` |
 | `Source.browser` | A new item, or a change, in what Browser Run read | `url`, `extract` or `script`, `secrets`, `items`, `key`, `compare`, `timeout`, `every`, `backfill`, `match` |
+| `Source.websocket` | A message on a stream Subscriptions holds a connection to | `url`, `headers`, `key`, `match` |
 | `Source.email` | A message delivered by Email Routing | `inbox`, `match` |
 | `Source.webhook` | A request to `/in/webhook/<name>` | `name`, `verify`, `match` |
 | `Source.custom` | Whatever you push to `/v1/push/<name>` | `name`, `match` |
@@ -142,6 +143,33 @@ Source.search({
 | Result filtering | Use `match` or a model step for narrower results |
 
 Check the [Web Search documentation](https://developers.cloudflare.com/web-search/) for current provider capabilities and service availability.
+
+### Streams
+
+`Source.websocket` subscribes to a stream someone else serves: a public firehose, a market feed, or a process on a machine of yours behind a tunnel. Subscriptions makes the connection; the other end only has to accept it and write messages.
+
+```ts
+Source.websocket<{ id: string; kind: string; size: number }>({
+  url: "wss://feed.example.com/market",
+  headers: { authorization: { secret: "FEED_AUTHORIZATION" } },
+  key: "id",
+  match: { where: Where.field("data.kind").eq("trade") },
+})
+```
+
+| Behavior | |
+|---|---|
+| Connecting | When the first active subscription wants the stream. Subscriptions that name the same `url`, `headers` and `key` share one connection. |
+| Hanging up | When the last of them is paused or removed. A stream nothing reads is not connected to. |
+| Messages | Each text or binary message is one observation. JSON is parsed into `data`; anything else is kept as text. |
+| Identity | `key` is a path within a JSON message to what identifies it. Without it, a hash of the message. Either way the same message twice is one observation, so a stream that replays recent messages on reconnect is safe. |
+| Authentication | `headers` are sent with the connection request. A `{ secret }` value is read from the Worker's environment when connecting, and is never stored in a plan. |
+| Losing the connection | Reconnects with a growing delay, and looks every 30 seconds in case the connection ended without a close. After three failures in a row the source is reported as failing. |
+| What is missed | Messages sent while disconnected are not seen unless the stream sends them again. |
+
+`GET /v1/sources/:id` reports the connection: whether it is up, since when, how many messages have arrived and the last error.
+
+Limits of this implementation: the stream cannot be sent anything, so a feed that expects a subscribe message after connecting is not supported yet, and only WebSockets are spoken, not server-sent events. The connection is held by the source's Durable Object, which stays awake for as long as it is connected.
 
 ### Pages with no API
 

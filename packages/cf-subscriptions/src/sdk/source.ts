@@ -114,6 +114,16 @@ export type BrowserOptions = Polled & {
   readonly match?: Pick<MatchConfig, "contains" | "where">;
 };
 
+export interface WebSocketOptions {
+  /** Where the stream is served: `wss://` or `https://`. Subscriptions connects to it; it does not connect to Subscriptions. */
+  readonly url: string;
+  /** Sent with the connection request, to authenticate. Use a `SecretRef` for anything secret. */
+  readonly headers?: Readonly<Record<string, string | SecretRef>>;
+  /** Path, within a JSON message, to what identifies it. Defaults to a hash of the message, so the same message twice is one observation. */
+  readonly key?: string;
+  readonly match?: Pick<MatchConfig, "contains" | "where">;
+}
+
 export interface EmailOptions {
   /** The address mail is routed to. */
   readonly inbox: string;
@@ -182,6 +192,15 @@ function jsonSchemaOf(schema: Schema.Top | Record<string, unknown>): Record<stri
 
 function urlsOf(options: OneOrMany): ReadonlyArray<string> {
   return options.urls ?? [options.url];
+}
+
+/** `https:` and `wss:` name the same place. One spelling, so two subscriptions to it share one connection. */
+function streamUrl(input: string): string {
+  const url = new URL(input);
+  if (url.protocol === "https:") url.protocol = "wss:";
+  else if (url.protocol === "http:") url.protocol = "ws:";
+  else if (url.protocol !== "wss:" && url.protocol !== "ws:") throw new Error(`Source.websocket needs a wss:// or https:// url, not ${input}`);
+  return canonicalUrl(url.toString());
 }
 
 function canonicalUrl(input: string): string {
@@ -328,6 +347,15 @@ export const Source = {
       },
     ]);
   },
+
+  /**
+   * A stream someone else serves over a WebSocket: a firehose, a market feed, a process on a
+   * machine of yours behind a tunnel. Subscriptions connects when the first subscription wants
+   * it, stays connected, reconnects if the connection is lost, and hangs up when the last
+   * subscription leaves. An observation is a message. `T` is the shape of a JSON message.
+   */
+  websocket: <T = unknown>(options: WebSocketOptions): SourceStream<T> =>
+    stream([{ spec: spec("websocket", { url: streamUrl(options.url), headers: options.headers, key: options.key }), match: options.match }]),
 
   /** Mail delivered to an address by Email Routing. An observation is a message. */
   email: (options: EmailOptions): SourceStream<Email> =>

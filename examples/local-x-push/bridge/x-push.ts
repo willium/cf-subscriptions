@@ -1,53 +1,36 @@
 /**
  * Local Mac bridge: keeps x.com open in a persistent Playwright browser profile, intercepts every
  * push notification as soon as it arrives (both `window.Notification` and Service Worker
- * `registration.showNotification`), and dispatches it to Cloudflare Subscriptions.
+ * `registration.showNotification`), and serves them as a stream over a WebSocket.
  *
- * The bridge does not know what is subscribed downstream. Any subscription on the Worker that
- * consumes `Source.custom({ name: "x-notifications" })` receives the observation immediately.
+ * The bridge does not know about Cloudflare. It serves a stream at a URL; a tunnel makes that URL
+ * reachable, and Subscriptions connects to it for as long as some subscription reads
+ * `Source.websocket({ url })`. With nothing connected, notifications are only remembered.
  *
  * Prerequisites (on your Mac, outside the Worker bundle):
- *   pnpm add -D playwright   # or run in a separate local directory with playwright installed
- *   npx playwright install chromium
+ *   npm install playwright && npx playwright install chromium
  *
  * Run:
- *   SUBSCRIPTIONS_URL=https://subscriptions-x-push.<you>.workers.dev \
- *   SUBSCRIPTIONS_API_TOKEN=... \
- *   bun run bridge/x-push.ts
+ *   X_BRIDGE_AUTHORIZATION="Bearer $(openssl rand -hex 24)" bun run bridge/x-push.ts
+ *   then expose port 8788 through a tunnel (see the README)
  *
  * Optional environment variables:
+ *   X_BRIDGE_PORT=8788           where the stream is served locally
  *   X_PROFILE_DIR=./.x-profile   persistent Chromium profile so you stay signed in
  *   X_HEADLESS=0                 set to 1 after signing in once and enabling notifications on x.com
  */
 import { chromium } from "playwright";
-import { type RawXNotification, toPushPayload, X_SOURCE_NAME } from "../src/signal";
+import { type RawXNotification, toSignal } from "../src/signal";
+import { serveSignals, streamPath } from "./serve";
 
-const workerUrl = process.env.SUBSCRIPTIONS_URL ?? "http://localhost:8787";
-const token = process.env.SUBSCRIPTIONS_API_TOKEN ?? "";
+const port = Number(process.env.X_BRIDGE_PORT ?? 8788);
+const authorization = process.env.X_BRIDGE_AUTHORIZATION;
 const profileDir = process.env.X_PROFILE_DIR ?? "./.x-profile";
 const headless = process.env.X_HEADLESS === "1";
 
-if (!token) {
-  console.error("Set SUBSCRIPTIONS_API_TOKEN before starting the bridge.");
+if (!authorization) {
+  console.error("Set X_BRIDGE_AUTHORIZATION (the same value as the Worker's secret) before exposing the bridge through a tunnel.");
   process.exit(1);
-}
-
-async function dispatch(notification: RawXNotification): Promise<void> {
-  const payload = toPushPayload({ ...notification, receivedAt: notification.receivedAt ?? new Date().toISOString() });
-  const response = await fetch(`${workerUrl.replace(/\/$/, "")}/v1/push/${X_SOURCE_NAME}`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    console.error(`[push failed ${response.status}] ${payload.metadata.from ?? "unknown"}: ${text}`);
-    return;
-  }
-  console.log(`[pushed] ${payload.metadata.from ?? "unknown"} — ${payload.json.text.slice(0, 100)} (${text})`);
 }
 
 async function hookServiceWorker(worker: { evaluate: (fn: () => void) => Promise<unknown> }): Promise<void> {
@@ -85,14 +68,18 @@ async function hookServiceWorker(worker: { evaluate: (fn: () => void) => Promise
 }
 
 async function main(): Promise<void> {
+  const stream = serveSignals({ port, authorization });
+
   const context = await chromium.launchPersistentContext(profileDir, {
     headless,
     permissions: ["notifications"],
   });
 
   // Expose a host callback the page invokes as soon as any notification fires.
-  await context.exposeBinding("__cfSubscriptionsPush", async (_source, notification: RawXNotification) => {
-    await dispatch(notification).catch((error) => console.error("dispatch error:", error));
+  await context.exposeBinding("__cfSubscriptionsPush", (_source, notification: RawXNotification) => {
+    const signal = toSignal({ ...notification, receivedAt: notification.receivedAt ?? new Date().toISOString() });
+    stream.emit(signal);
+    console.log(`[bridge] ${signal.handle ?? "unknown"}: ${signal.text.slice(0, 100)} (${stream.subscribers} listening)`);
   });
 
   // Intercept both direct `new Notification(...)` calls and messages relayed from the Service Worker.
@@ -131,11 +118,12 @@ async function main(): Promise<void> {
   const page = context.pages()[0] ?? (await context.newPage());
   await page.goto("https://x.com/home", { waitUntil: "domcontentloaded" });
 
-  console.log(`Watching x.com push notifications → ${workerUrl}/v1/push/${X_SOURCE_NAME}`);
+  console.log(`Serving x.com push notifications at ws://localhost:${port}${streamPath}`);
   console.log("If this is your first run, sign into x.com and enable desktop notifications for accounts you follow.");
   console.log("Press Ctrl+C to stop.");
 
   process.on("SIGINT", async () => {
+    stream.stop();
     await context.close();
     process.exit(0);
   });

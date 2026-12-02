@@ -21,7 +21,7 @@ An agent or application should spend nothing on reasoning while there is nothing
 | Security investigation | [Security example](examples/security/README.md) |
 | Corroborated news and action | [Prediction market example](examples/prediction-market/README.md) |
 | Pages and authenticated portals | [No-API example](examples/no-api/README.md) |
-| Local machine push bridge (`x.com` notifications) | [Local X push example](examples/local-x-push/README.md) |
+| Subscribing to a stream on a machine you own (`x.com` notifications) | [Local X stream example](examples/local-x-push/README.md) |
 | Runtime ownership and code map | [Architecture](docs/architecture.md) |
 | Shared observation, publisher monetization & buyers | [Business model](docs/business-model.md) |
 | Detailed API examples and configuration | [Library reference](packages/cf-subscriptions/README.md) |
@@ -129,7 +129,7 @@ See [Business model](docs/business-model.md) for the publisher-side economics, a
 
 ### Product boundaries in this prototype
 
-- Sources are generic: pages, feeds, APIs, search, browsers, email, and webhooks.
+- Sources are generic: pages, feeds, APIs, search, browsers, streams served over a WebSocket, email, and webhooks.
 - External connectors push anything the runtime cannot acquire itself (`Source.custom`).
 - The prototype does not wrap services such as X, Gmail, or Slack.
 - Effect is the code interface; any HTTP client can create a JSON plan.
@@ -432,6 +432,7 @@ Everything below "tested" runs in the real Workers runtime ([workerd](https://gi
 - The three core architecture tests: two subscriptions sharing one source with different rules and destinations; changing a subscription at runtime and replaying history through it with nothing delivered; and no event lost across a destination outage, a failing source, an interrupted hand-off and an interrupted run.
 - Code-defined subscriptions, plans, templates, registered and remote operators.
 - RSS, web pages with selectors, custom sources, inbound email, signed inbound webhooks.
+- WebSocket sources against a stand-in stream: connecting on demand, sharing one connection, hanging up when unwanted, reconnecting, and reporting a stream that cannot be reached.
 - Search and browser sources against stand-ins for `env.AI.websearch` and `env.BROWSER`: keying, `compare`, secrets, error handling, and scripts carried in plans.
 - Deduplication with corroboration, durable step state, retries from checkpoints, dead deliveries.
 - Live event streams with cursors, MCP Events (`io.modelcontextprotocol/events`: discovery, poll, push SSE, signed webhook handshake/delivery/expiry, and template instantiation), the dashboard, authentication and URL checks.
@@ -443,13 +444,12 @@ Everything below "tested" runs in the real Workers runtime ([workerd](https://gi
 - [Browser Run](https://developers.cloudflare.com/browser-run/) (`render: true`, the `json` Quick Action and `script()`) and the [Web Search API](https://developers.cloudflare.com/web-search/), written against the shapes in the installed `@cloudflare/workers-types`. Analytics Engine writes, and the Pi agent in the example, which type-checks against the installed Pi packages and bundles but has not handled a real event.
 - Deployment itself. Nothing in this repository has been deployed yet.
 
-**External connectors:** services such as X, OAuth-protected mailboxes, or a browser using local cookies may need a separate connector.
+**External connectors:** services such as X, OAuth-protected mailboxes, or a browser using local cookies may need a separate connector, on a machine of yours. There are two ways to bring what it sees in.
 
-- Declare a `Source.custom`.
-- Push observations to `POST /v1/push/<name>`.
-- The runtime applies matching, processing, and replay as it does for other sources.
+- Serve it as a stream and let Subscriptions subscribe: declare `Source.websocket({ url })`, and expose the connector through a tunnel. The connector knows nothing about Subscriptions, and is connected to only while a subscription wants it. This is what the [local X stream example](examples/local-x-push/README.md) does.
+- Or push: declare a `Source.custom` and send observations to `POST /v1/push/<name>`.
 
-Local acquisition can be necessary for a private network or passkey-based access.
+Either way the runtime applies matching, processing, and replay as it does for other sources. Local acquisition can be necessary for a private network or passkey-based access.
 
 **Not built:** multi-tenancy (there is one account and one API token), quotas, cross-account source sharing, internal Cloudflare event sources (R2/D1/Queues Event Subscriptions), publisher-native push, custom model training, and adaptive polling.
 
@@ -541,5 +541,5 @@ examples/prediction-market/
                       a bot that trades a James Bond casting market on paper
 examples/no-api/      a web search, a changelog with no feed, a pricing page and a portal, through Browser Run
 examples/local-x-push/
-                      a local Mac Playwright bridge forwarding x.com push notifications to multiple subscribers
+                      x.com push notifications served as a stream from a Mac, which Subscriptions connects to through a tunnel
 ```
