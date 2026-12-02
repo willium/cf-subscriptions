@@ -2,12 +2,21 @@ import { DurableObject } from "cloudflare:workers";
 import type { SubscriptionEvent } from "../core/types";
 import type { StateEntry } from "../sdk/runtime";
 import type { SubscriptionsEnv } from "./env";
+import { MCP_PROTOCOL_VERSION, MCP_SUBSCRIPTION_ID_META, toMcpOccurrence } from "../core/mcp";
 import { eventObservationIds, type EventRow } from "./store";
 
 export type LiveMessage =
   | { readonly type: "event"; readonly seq: number; readonly event: SubscriptionEvent }
   /** An existing event gained a corroborating observation. */
   | { readonly type: "event.updated"; readonly seq: number; readonly event: SubscriptionEvent };
+
+interface McpStreamClient {
+  readonly writer: WritableStreamDefaultWriter<Uint8Array>;
+  readonly eventName: string;
+  readonly rpcId: string | number;
+  lastSeq: number;
+  heartbeat?: ReturnType<typeof setInterval>;
+}
 
 /**
  * One per subscription. Two jobs, both of which need a single place that every run of the subscription can reach:
@@ -22,6 +31,7 @@ export type LiveMessage =
  */
 export class SubscriptionObject extends DurableObject<SubscriptionsEnv> {
   private readonly streams = new Set<WritableStreamDefaultWriter<Uint8Array>>();
+  private readonly mcpStreams = new Set<McpStreamClient>();
   private readonly encoder = new TextEncoder();
 
   constructor(ctx: DurableObjectState, env: SubscriptionsEnv) {
@@ -88,14 +98,21 @@ export class SubscriptionObject extends DurableObject<SubscriptionsEnv> {
       }
     }
     void this.writeAll(`id: ${message.seq}\nevent: ${message.type}\ndata: ${JSON.stringify(message.event)}\n\n`);
+    if (message.type === "event") {
+      void this.writeMcpEvent(message.seq, message.event);
+    }
   }
 
-  /** `GET ?subscription=<id>&cursor=<seq>`, as a WebSocket upgrade or as an event stream. */
+  /** `GET ?subscription=<id>&cursor=<seq>`, as a WebSocket upgrade, an event stream, or an MCP push stream. */
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const subscriptionId = url.searchParams.get("subscription");
     if (!subscriptionId) return new Response("missing subscription", { status: 400 });
     const cursor = Number(url.searchParams.get("cursor") ?? request.headers.get("last-event-id") ?? 0) || 0;
+
+    if (url.searchParams.get("mode") === "mcp") {
+      return this.openMcpStream(request, url, subscriptionId, cursor);
+    }
 
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
       const pair = new WebSocketPair();
@@ -138,6 +155,83 @@ export class SubscriptionObject extends DurableObject<SubscriptionsEnv> {
     }
   }
 
+  private openMcpStream(request: Request, url: URL, subscriptionId: string, cursor: number): Response {
+    const eventName = url.searchParams.get("eventName") ?? subscriptionId;
+    const rawRpcId = url.searchParams.get("rpcId");
+    let rpcId: string | number = "0";
+    if (rawRpcId !== null) {
+      try {
+        rpcId = JSON.parse(rawRpcId) as string | number;
+      } catch {
+        rpcId = rawRpcId;
+      }
+    }
+    const truncated = url.searchParams.get("truncated") === "1";
+    const heartbeatMs = Math.min(60_000, Math.max(100, Number(url.searchParams.get("heartbeatMs") ?? 15_000) || 15_000));
+    const cutoff = url.searchParams.get("cutoff") ?? undefined;
+
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const writer = writable.getWriter();
+    const client: McpStreamClient = { writer, eventName, rpcId, lastSeq: cursor };
+
+    const cleanup = () => {
+      if (client.heartbeat) clearInterval(client.heartbeat);
+      this.mcpStreams.delete(client);
+      void writer.close().catch(() => undefined);
+    };
+
+    const writeNotification = async (method: string, params: Record<string, unknown>) => {
+      const frame = `data: ${JSON.stringify({
+        jsonrpc: "2.0",
+        method,
+        params: { ...params, _meta: { ...(params._meta as Record<string, unknown> | undefined), [MCP_SUBSCRIPTION_ID_META]: rpcId } },
+      })}\n\n`;
+      await writer.write(this.encoder.encode(frame));
+    };
+
+    this.mcpStreams.add(client);
+    void (async () => {
+      await writeNotification("notifications/events/active", { heartbeatMs, cursor: String(cursor), truncated });
+      for (const message of await this.since(subscriptionId, cursor, cutoff)) {
+        if (message.seq <= client.lastSeq) continue;
+        client.lastSeq = message.seq;
+        const occurrence = toMcpOccurrence(eventName, message.event, message.seq);
+        await writeNotification("notifications/events/event", occurrence as unknown as Record<string, unknown>);
+      }
+      client.heartbeat = setInterval(() => {
+        void writeNotification("notifications/events/heartbeat", { cursor: String(client.lastSeq) }).catch(cleanup);
+      }, heartbeatMs);
+    })().catch(cleanup);
+
+    request.signal.addEventListener("abort", cleanup);
+    return new Response(readable, {
+      headers: {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache, no-transform",
+        "mcp-protocol-version": MCP_PROTOCOL_VERSION,
+      },
+    });
+  }
+
+  private async writeMcpEvent(seq: number, event: SubscriptionEvent): Promise<void> {
+    for (const client of this.mcpStreams) {
+      if (seq <= client.lastSeq) continue;
+      client.lastSeq = seq;
+      const occurrence = toMcpOccurrence(client.eventName, event, seq);
+      const frame = `data: ${JSON.stringify({
+        jsonrpc: "2.0",
+        method: "notifications/events/event",
+        params: { ...occurrence, _meta: { ...occurrence._meta, [MCP_SUBSCRIPTION_ID_META]: client.rpcId } },
+      })}\n\n`;
+      try {
+        await client.writer.write(this.encoder.encode(frame));
+      } catch {
+        if (client.heartbeat) clearInterval(client.heartbeat);
+        this.mcpStreams.delete(client);
+      }
+    }
+  }
+
   private async writeAll(frame: string): Promise<void> {
     const bytes = this.encoder.encode(frame);
     for (const writer of this.streams) {
@@ -149,11 +243,11 @@ export class SubscriptionObject extends DurableObject<SubscriptionsEnv> {
     }
   }
 
-  private async since(subscriptionId: string, cursor: number): Promise<Array<LiveMessage>> {
+  private async since(subscriptionId: string, cursor: number, cutoff?: string): Promise<Array<LiveMessage>> {
     const rows = await this.env.DB.prepare(
-      "SELECT * FROM events WHERE subscription_id = ? AND replay_id IS NULL AND seq > ? ORDER BY seq LIMIT 500",
+      `SELECT * FROM events WHERE subscription_id = ? AND replay_id IS NULL AND seq > ? ${cutoff ? "AND created_at >= ?" : ""} ORDER BY seq LIMIT 500`,
     )
-      .bind(subscriptionId, cursor)
+      .bind(...(cutoff ? [subscriptionId, cursor, cutoff] : [subscriptionId, cursor]))
       .all<EventRow>();
     return Promise.all(rows.results.map(async (row) => ({ type: "event" as const, seq: row.seq, event: await toEvent(this.env.DB, row) })));
   }

@@ -375,7 +375,7 @@ export function dashboard(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono
             {destinations.results.length === 0 ? "Sends to nothing yet. Events are still recorded and can be streamed." : <>Sends to{" "}
               {destinations.results.map((d, i) => {
                 const config = JSON.parse(d.config) as Record<string, any>;
-                const where = d.type === "webhook" ? new URL(String(config.url)).host : d.type === "handler" ? "onEvent in code" : `${config.binding}${config.name ? ` / ${config.name}` : ""}`;
+                const where = d.type === "webhook" || d.type === "mcp-webhook" ? new URL(String(config.url)).host : d.type === "handler" ? "onEvent in code" : `${config.binding}${config.name ? ` / ${config.name}` : ""}`;
                 return <>{i > 0 ? ", " : ""}<strong>{where}</strong> <span class="quiet">({d.type})</span></>;
               })}</>}
           </div>

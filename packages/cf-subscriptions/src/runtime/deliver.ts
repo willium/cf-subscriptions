@@ -1,5 +1,6 @@
 import { Effect } from "effect";
-import { deriveKey, formatSecret, signedHeaders } from "../core/sign";
+import { toMcpOccurrence } from "../core/mcp";
+import { decryptSecret, deriveKey, formatSecret, parseSecret, signedHeaders } from "../core/sign";
 import { assertPublicUrl } from "../core/ssrf";
 import type { QueueMessage, SubscriptionEvent } from "../core/types";
 import { errorMessage, nowIso, summarize } from "../core/util";
@@ -42,17 +43,18 @@ export async function attemptDelivery(runtime: Runtime, deliveryId: string): Pro
   const attempts = delivery.attempts + 1;
   const now = nowIso();
 
-  if (!eventRow || !destination) {
+  if (!eventRow || !destination || (destination.expires_at && destination.expires_at <= now)) {
+    const reason = !eventRow ? "event no longer exists" : !destination ? "destination was removed" : "MCP webhook subscription expired";
     await db
       .prepare("UPDATE deliveries SET status = 'dead', attempts = ?, last_error = ?, updated_at = ? WHERE id = ?")
-      .bind(attempts, destination ? "event no longer exists" : "destination was removed", now, deliveryId)
+      .bind(attempts, reason, now, deliveryId)
       .run();
     return "dead";
   }
 
   try {
     const event = await toEvent(db, eventRow);
-    const result = await send(runtime, destination, event, deliveryId);
+    const result = await send(runtime, destination, event, deliveryId, eventRow.seq);
     await db
       .prepare(
         `UPDATE deliveries SET status = 'delivered', attempts = ?, last_error = NULL, last_status = ?, result = ?,
@@ -97,7 +99,7 @@ interface Sent {
   readonly detail?: unknown;
 }
 
-async function send(runtime: Runtime, destination: DestinationRow, event: SubscriptionEvent, deliveryId: string): Promise<Sent> {
+async function send(runtime: Runtime, destination: DestinationRow, event: SubscriptionEvent, deliveryId: string, seq: number): Promise<Sent> {
   const { env } = runtime;
   const config = JSON.parse(destination.config) as Record<string, any>;
   if (typeof config.binding === "string" && RESERVED_BINDINGS.has(config.binding)) {
@@ -111,6 +113,24 @@ async function send(runtime: Runtime, destination: DestinationRow, event: Subscr
       const headers: Record<string, string> = { ...(config.headers ?? {}), "content-type": "application/json", "user-agent": "cf-subscriptions/0.1" };
       // The id is the event's delivery to this destination: the same on every retry.
       Object.assign(headers, await signedHeaders(await webhookKey(env, destination.id), deliveryId, body));
+      const response = await runtime.fetch(url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
+      await response.body?.cancel().catch(() => undefined);
+      if (response.status < 200 || response.status >= 300) throw new DeliveryError(`${url.host} answered ${response.status}`, response.status);
+      return { status: response.status };
+    }
+
+    case "mcp-webhook": {
+      if (!env.SUBSCRIPTIONS_SIGNING_SECRET) throw new DeliveryError("SUBSCRIPTIONS_SIGNING_SECRET is not set, so MCP webhook secrets cannot be unwrapped");
+      if (!destination.secret_enc) throw new DeliveryError("MCP webhook destination is missing its signing secret");
+      const url = assertPublicUrl(String(config.url));
+      const secret = await decryptSecret(env.SUBSCRIPTIONS_SIGNING_SECRET, destination.id, destination.secret_enc);
+      const body = JSON.stringify(toMcpOccurrence(String(config.eventName ?? event.subscriptionId), event, seq));
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+        "user-agent": "cf-subscriptions/0.1",
+        "x-mcp-subscription-id": destination.id,
+        ...(await signedHeaders(parseSecret(secret), event.id, body)),
+      };
       const response = await runtime.fetch(url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
       await response.body?.cancel().catch(() => undefined);
       if (response.status < 200 || response.status >= 300) throw new DeliveryError(`${url.host} answered ${response.status}`, response.status);

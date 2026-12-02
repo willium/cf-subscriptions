@@ -22,6 +22,7 @@ The sections below retain implementation detail for reviewing the design. Setup 
 - [Templates](#templates)
 - [The client](#the-client)
 - [Receiving events](#receiving-events)
+- [Waking a harness over MCP Events](#waking-a-harness-over-mcp-events)
 - [Feeding a source from outside](#feeding-a-source-from-outside)
 - [Replay and labels](#replay-and-labels)
 - [What a run records](#what-a-run-records)
@@ -489,6 +490,38 @@ export default {
 ```
 
 `verifySignature` rejects a wrong signature and a timestamp more than five minutes old. Delivery is at-least-once, so make the handler safe to repeat. Answer with a 2xx within 15 seconds; anything else is retried.
+
+## Waking a harness over MCP Events
+
+The Worker exposes `POST /mcp` implementing the [MCP Events extension](https://modelcontextprotocol.io/extensions/events/overview) (`io.modelcontextprotocol/events`, SEP-3415, protocol revision `2026-07-28`), authenticated with `Authorization: Bearer <SUBSCRIPTIONS_API_TOKEN>`.
+
+Any active subscription or deployed template is advertised via `events/list`. Pass optional `description` and `output` (an Effect Schema) to `Subscription.define` or `Subscription.template` to publish human-readable descriptions and `payloadSchema`; a template's `input` schema is published automatically as `inputSchema`.
+
+```ts
+export const topicMonitor = Subscription.template("topic-monitor", {
+  description: "Watch web pages for a topic.",
+  input: Schema.Struct({ pages: Schema.Array(Schema.String), question: Schema.String }),
+  output: Schema.Struct({ url: Schema.String, summary: Schema.String }),
+  build: (config) => ...,
+});
+```
+
+Three delivery modes are supported for every event type:
+
+| Mode | JSON-RPC method | Best for |
+|---|---|---|
+| Webhook | `events/subscribe`, `events/unsubscribe` | Durable remote harnesses (cloud agents, another Worker). Requires an HTTPS callback URL and client-supplied `whsec_...` secret. |
+| Push | `events/stream` | Running containers or session harnesses. Returns SSE frames carrying `notifications/events/{active,event,heartbeat}`. |
+| Poll | `events/poll` | Local CLIs or desktop harnesses behind NAT. Returns batched occurrences, `cursor`, `hasMore`, `truncated`, and `nextPollMs`. |
+
+When a harness calls `events/subscribe`:
+
+1. Subscriptions sends a signed `{ "type": "verification", "challenge": "..." }` POST with `X-MCP-Subscription-Id` and Standard Webhooks headers (`webhook-id: msg_verification_...`). The endpoint must echo `{ "challenge": "..." }` with a 2xx response; failure returns JSON-RPC error `-32027`.
+2. The client's `whsec_...` secret is encrypted at rest with AES-GCM keyed from `SUBSCRIPTIONS_SIGNING_SECRET` and never returned by `/v1/subscriptions/:id`.
+3. Each emitted event is delivered as a SEP-3415 occurrence (`{ eventId, name, timestamp, data, cursor, _meta }`) with `webhook-id` equal to `eventId` and `X-MCP-Subscription-Id` set to the subscription id, retried through `DELIVERY_QUEUE` on failure.
+4. Re-subscribing with the same `(name, arguments, delivery.url)` refreshes the TTL (`refreshBefore`) and rotates the secret in place. Expired subscriptions stop receiving deliveries immediately and are pruned by the scheduled handler.
+
+Calling `events/subscribe`, `events/poll`, or `events/stream` against a deployed template with `arguments` validates the arguments against the template's Effect Schema and automatically instantiates or reuses the underlying subscription.
 
 ## Feeding a source from outside
 

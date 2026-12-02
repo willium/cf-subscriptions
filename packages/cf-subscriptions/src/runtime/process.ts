@@ -195,7 +195,12 @@ export async function runSubscription(
   const now = nowIso();
   const destinations = dryRun
     ? []
-    : (await db.prepare("SELECT * FROM destinations WHERE subscription_id = ? AND status = 'active'").bind(subscription.id).all<DestinationRow>()).results;
+    : (
+        await db
+          .prepare("SELECT * FROM destinations WHERE subscription_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?)")
+          .bind(subscription.id, now)
+          .all<DestinationRow>()
+      ).results;
   const events: Array<SubscriptionEvent> = [];
   const deliveryIds: Array<string> = [];
   const statements: Array<D1PreparedStatement> = [];
