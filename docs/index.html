@@ -131,6 +131,37 @@
   /* ---- Embedded Architecture Figure ---- */
   /* No frame: the tabs and the diagram sit on the page and use its full width. */
   .figure { margin: 0; }
+  .subscription-flow {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px;
+    margin: 12px 0 0;
+    padding: 0;
+  }
+  .subscription-flow li {
+    position: relative;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .subscription-flow li + li::before {
+    content: "→";
+    position: absolute;
+    left: -32px;
+    top: 50%;
+    width: 32px;
+    transform: translateY(-50%);
+    text-align: center;
+    color: var(--ink-3);
+  }
+  .subscription-flow h3 { margin: 0 0 5px; font-size: 14px; }
+  .subscription-flow p { margin: 0; font-size: 13px; color: var(--ink-2); }
+  .subscription-flow code { overflow-wrap: anywhere; }
+  @media (max-width: 700px) {
+    .subscription-flow { grid-template-columns: 1fr; gap: 22px; }
+    .subscription-flow li + li::before { content: "↓"; left: 16px; top: -22px; width: auto; transform: none; }
+  }
   .fig-bar { margin: 0 0 12px -10px; }
   .view-tabs {
     display: flex;
@@ -173,11 +204,12 @@
     justify-content: space-between;
     gap: 6px 16px;
   }
+  .architecture-details { margin-top: 14px; }
+  .architecture-details summary { color: var(--blue); cursor: pointer; font-weight: 500; width: fit-content; }
+  .architecture-details[open] summary { margin-bottom: 12px; }
   .fig-caption strong { color: var(--ink-2); font-weight: 600; }
 
   /* SVG Layer Transitions & Styles (Cloudflare, NO card sidebars) */
-  .scene-layer { transition: opacity 0.22s ease; }
-  .scene-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
   .stage-group { transition: opacity 0.25s ease; }
   .muted { opacity: 0.22; }
 
@@ -286,7 +318,7 @@
     .topbar-inner, .doc, .footer { padding-left: 16px; padding-right: 16px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .scene-layer, .stage-group { transition: none; }
+    .stage-group { transition: none; }
   }
 </style>
 </head>
@@ -338,26 +370,45 @@
 
   <section id="architecture" class="sec">
     <h2 class="sec-title">Proposed Architecture</h2>
-    <figure class="figure">
-      <div class="fig-bar">
-        <div class="view-tabs" role="tablist" aria-label="Parts of the diagram">
-          <button class="vtab active" role="tab" aria-selected="true" data-view="full">Full system</button>
-          <button class="vtab" role="tab" aria-selected="false" data-view="publish">Publishers</button>
-          <button class="vtab" role="tab" aria-selected="false" data-view="narrow">Storage and filters</button>
-          <button class="vtab" role="tab" aria-selected="false" data-view="mcp">Destinations</button>
+    <div class="fig-bar view-tabs" role="tablist" aria-label="Subscription setup">
+      <button id="users-tab" class="vtab active" role="tab" aria-controls="user-view" aria-selected="true" data-view="users">Users</button>
+      <button id="publishers-tab" class="vtab" role="tab" aria-controls="publisher-view" aria-selected="false" data-view="publish">Publishers</button>
+    </div>
+    <div id="user-view" role="tabpanel" aria-labelledby="users-tab">
+        <p class="text">Make one call to <code>subscribe()</code> to watch for price changes.</p>
+        <ol class="subscription-flow" aria-label="What you supply when you subscribe">
+          <li><h3>Choose your sources</h3><p>Acme’s pricing page and product feed.</p></li>
+          <li><h3>Describe the event</h3><p>Match price drops. Extract the plan name, old price, and new price.</p></li>
+          <li><h3>Set your destination</h3><p>Send each match to your webhook.</p><code>POST /hooks/price-drops</code></li>
+        </ol>
+      </div>
+    <div id="publisher-view" role="tabpanel" aria-labelledby="publishers-tab" hidden>
+      <figure class="figure">
+        <div class="svg-wrap">
+          <svg id="publisher-diagram" viewBox="12 62 1040 518" role="group" aria-label="How a publisher sets access rules and sends updates to subscribers"></svg>
         </div>
+        <figcaption class="fig-caption">In a research pilot, Cloudflare sends page-change signals to help OpenAI’s crawler decide when to revisit a page. <a href="https://blog.cloudflare.com/cloudflare-openai-discovery-agentic-web/#making-discovery-easier">Read about the pilot.</a></figcaption>
+      </figure>
+    </div>
+    <details id="system-views" class="architecture-details">
+      <summary>Show me the architecture</summary>
+      <div class="fig-bar view-tabs" role="tablist" aria-label="System architecture">
+        <button class="vtab active" role="tab" aria-selected="true" data-view="full">Full System</button>
+        <button class="vtab" role="tab" aria-selected="false" data-view="sources">Sources</button>
+        <button class="vtab" role="tab" aria-selected="false" data-view="storage">Storage</button>
+        <button class="vtab" role="tab" aria-selected="false" data-view="subscriptions">Subscriptions</button>
+        <button class="vtab" role="tab" aria-selected="false" data-view="destinations">Destinations</button>
       </div>
-      <div class="svg-wrap">
-        <svg id="diagram" viewBox="12 -40 1040 692" role="group" aria-label="Diagram of Cloudflare Subscriptions: sources, Cloudflare, and destinations"></svg>
-      </div>
-      <figcaption class="fig-caption">
-        <span>
+      <figure class="figure">
+        <div class="svg-wrap">
+          <svg id="diagram" viewBox="12 -40 1040 692" role="group" aria-label="Diagram of Cloudflare Subscriptions: sources, Cloudflare, and destinations"></svg>
+        </div>
+        <figcaption class="fig-caption">
           <span id="figNote"></span>
-          <span id="publisherNote" hidden>In a research pilot, Cloudflare sends page-change signals to help OpenAI’s crawler decide when to revisit a page. <a href="https://blog.cloudflare.com/cloudflare-openai-discovery-agentic-web/#making-discovery-easier">Read about the pilot.</a></span>
-        </span>
-        <span>Orange: push. Dashed line: poll. Dashed box: proposed. Dotted line: a product in use. Violet: MCP.</span>
-      </figcaption>
-    </figure>
+          <span>Orange: push. Dashed line: poll. Dashed box: proposed. Dotted line: a product in use. Violet: MCP.</span>
+        </figcaption>
+      </figure>
+    </details>
   </section>
 
   <section id="api" class="sec">
@@ -521,7 +572,9 @@
     return e;
   };
 
-  const defs = el('defs', {}, svg);
+  // Both diagrams use these markers, even when the architecture view is closed.
+  const resources = el('svg', { width: 0, height: 0, 'aria-hidden': true, style: 'position:absolute' }, document.body);
+  const defs = el('defs', {}, resources);
   const flt = el('filter', { id: 'sh', x: '-4%', y: '-4%', width: '108%', height: '112%' }, defs);
   el('feDropShadow', { dx: 0, dy: 1, stdDeviation: 1.3, 'flood-color': '#0F172A', 'flood-opacity': '0.04' }, flt);
 
@@ -625,20 +678,25 @@
   }
 
   // =========================================================================
-  // VIEW 1 (DEFAULT): FULL CLOUDFLARE SUBSCRIPTIONS ARCHITECTURE
+  // FULL CLOUDFLARE SUBSCRIPTIONS ARCHITECTURE
   // =========================================================================
 
-  const gArch = el('g', { id: 'scene-arch', class: 'scene-layer' }, svg);
+  const gArch = el('g', { id: 'scene-arch' }, svg);
 
   // Across the top: what happens to an event in each column.
   const FLOW = [[16, 'Sources send events'], [256, 'Cloudflare stores each event'], [504, 'Subscriptions filter events'], [822, 'Destinations receive events']];
   const flowLabels = FLOW.map(([x, label]) =>
     el('text', { x, y: -17, style: 'font-size:12.5px;font-weight:600;fill:var(--ink)' }, gArch, label));
-  // Arrows between the labels, drawn once the font has loaded so that each starts where its label ends.
-  document.fonts.ready.then(() => flowLabels.slice(0, -1).forEach((t, i) => {
-    const x1 = FLOW[i][0] + t.getComputedTextLength() + 10, x2 = FLOW[i + 1][0] - 8;
-    el('path', { class: 'edge', d: `M${x1},-21 H${x2}`, 'marker-end': 'url(#a-slate)' }, gArch);
-  }));
+  const flowArrows = flowLabels.slice(0, -1).map(() =>
+    el('path', { class: 'edge', 'marker-end': 'url(#a-slate)' }, gArch));
+  function sizeFlowArrows() {
+    if (!svg.getClientRects().length) return;
+    flowArrows.forEach((arrow, i) => {
+      const start = FLOW[i][0] + flowLabels[i].getComputedTextLength() + 10;
+      arrow.setAttribute('d', `M${start},-21 H${FLOW[i + 1][0] - 8}`);
+    });
+  }
+  document.fonts.ready.then(sizeFlowArrows);
 
   el('rect', { class: 'zone-cf', x: 238, y: 20, width: 556, height: 604, rx: 9 }, gArch);
   el('rect', { class: 'zpill-cf', x: 254, y: 9, width: 96, height: 22, rx: 4 }, gArch);
@@ -921,7 +979,7 @@
   // HOW A PUBLISHER ADDS A SITE AS A SOURCE (PROPOSED)
   // =========================================================================
 
-  const gPub = el('g', { id: 'scene-pub', class: 'scene-layer scene-hidden' }, svg);
+  const gPub = document.getElementById('publisher-diagram');
 
   function step(parent, n, x, y) {
     const g = el('g', { transform: `translate(${x} ${y})` }, parent);
@@ -1021,33 +1079,52 @@
 
   const ALL = ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq', 'g-store', 'g-sub', 'g-dest', 'g-strip'];
   const VIEWS = {
-    full: { scene: 'arch', focus: ALL, note: 'Events move from sources on the left to destinations on the right. For the 100 agents above, one shared poll every five minutes would mean 288 requests per day. Publisher push would eliminate polling.' },
-    publish: { scene: 'pub', focus: [], note: 'A publisher adds a site as a source and sets a rule for each path. Cloudflare applies the rules to each subscriber.' },
-    narrow: { scene: 'arch', focus: ['g-store', 'g-sub', 'g-strip'], note: 'Cloudflare stores each event and queues it for filtering. Follow each line from left to right. In policy-monitor, the event stops at the first rule. Only events that pass all steps reach a destination.' },
-    mcp: { scene: 'arch', focus: ['g-sub', 'g-dest', 'g-strip'], note: 'An agent on Cloudflare gets each event through RPC. An agent outside Cloudflare gets each event through MCP.' }
+    full: { focus: ALL, note: 'Events move from sources on the left to destinations on the right. For the 100 agents above, one shared poll every five minutes would mean 288 requests per day. Publisher push would eliminate polling.' },
+    sources: { focus: ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq'], note: 'Sources can push updates to Cloudflare. For other sources, Cloudflare polls for changes or keeps a stream open.' },
+    storage: { focus: ['g-store'], note: 'R2 stores the events. D1 indexes them so a user can replay past events against new rules.' },
+    subscriptions: { focus: ['g-sub'], note: 'Each subscription applies its own rules. In policy-monitor, the event stops at the first rule. Only events that pass every step reach a destination.' },
+    destinations: { focus: ['g-dest', 'g-strip'], note: 'Cloudflare calls a hosted agent through RPC. An external agent can receive events through MCP.' }
   };
 
-  const figNote = document.getElementById('figNote');
-  const tabBtns = [...document.querySelectorAll('.figure .vtab')];
-
-  function setView(key) {
-    const v = VIEWS[key] || VIEWS.full;
-    figNote.textContent = v.note;
-    document.getElementById('publisherNote').hidden = key !== 'publish';
-    tabBtns.forEach(b => {
-      const on = b.dataset.view === key;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-selected', String(on));
-    });
-    for (const [name, layer] of Object.entries({ arch: gArch, pub: gPub })) layer.classList.toggle('scene-hidden', v.scene !== name);
-    // Each scene has its own height, so a short scene leaves no empty band on the page.
-    svg.setAttribute('viewBox', { arch: '12 -40 1040 692', pub: '12 62 1040 518' }[v.scene]);
-    if (v.scene === 'arch') {
-      for (const id of ALL) document.getElementById(id).classList.toggle('muted', !v.focus.includes(id));
+  const details = document.getElementById('system-views');
+  details.addEventListener('toggle', () => { if (details.open) sizeFlowArrows(); });
+  function diagramTabs(selector, initial, render) {
+    const tabs = [...document.querySelectorAll(selector)];
+    function select(tab) {
+      for (const item of tabs) {
+        item.classList.toggle('active', item === tab);
+        item.setAttribute('aria-selected', String(item === tab));
+        item.tabIndex = item === tab ? 0 : -1;
+      }
+      render(tab.dataset.view);
     }
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => select(tab));
+      tab.addEventListener('keydown', event => {
+        const next = { Home: 0, End: tabs.length - 1,
+          ArrowLeft: (i + tabs.length - 1) % tabs.length, ArrowRight: (i + 1) % tabs.length }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        select(tabs[next]);
+        tabs[next].focus();
+      });
+    });
+    select(tabs.find(tab => tab.dataset.view === initial) || tabs[0]);
   }
 
-  tabBtns.forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+  const qView = new URLSearchParams(location.search).get('view');
+  diagramTabs('#architecture > [role="tablist"] button', qView, key => {
+    document.getElementById('user-view').hidden = key !== 'users';
+    document.getElementById('publisher-view').hidden = key !== 'publish';
+  });
+  const systemView = qView === 'narrow' ? 'subscriptions' : qView === 'mcp' ? 'destinations' : qView;
+  details.open = Object.hasOwn(VIEWS, systemView);
+  diagramTabs('#system-views [role="tab"]', systemView, key => {
+    const view = VIEWS[key];
+    document.getElementById('figNote').textContent = view.note;
+    for (const id of ALL) document.getElementById(id).classList.toggle('muted', !view.focus.includes(id));
+  });
+
   const apiTabs = [...document.querySelectorAll('#api [role="tab"]')];
   function showExample(tab) {
     for (const item of apiTabs) {
@@ -1080,8 +1157,6 @@
   window.addEventListener('hashchange', openLinkedExample);
   openLinkedExample();
 
-  const qView = new URLSearchParams(location.search).get('view');
-  setView(Object.hasOwn(VIEWS, qView) ? qView : 'full');
   if (qView === 'gap' && !location.hash) document.getElementById('current-state').scrollIntoView();
 })();
 </script>
