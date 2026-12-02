@@ -1,5 +1,5 @@
 import { Effect, Stream } from "effect";
-import { POLLED, type DestinationSpec, type SourceDecl, type SourceType } from "../core/types";
+import { CONNECTED, POLLED, type DestinationSpec, type SourceDecl, type SourceType } from "../core/types";
 import { canonical, errorMessage, nowIso, sha256, stableId, UserError } from "../core/util";
 import { compilePlan, describeSteps, type Plan, validatePlan } from "../sdk/plan";
 import { type RegisteredOperator, SubscriptionRuntime } from "../sdk/runtime";
@@ -210,7 +210,8 @@ async function attachSources(env: SubscriptionsEnv, subscription: SubscriptionRo
 
 /**
  * Sets a source's poller to the fastest cadence any active subscription wants, or stops it when no
- * subscription wants it. Pushed sources have no poller; they only need their row.
+ * subscription wants it. A source Subscriptions connects to is connected or hung up the same way.
+ * Pushed sources have neither; they only need their row.
  */
 export async function reconcileSource(env: SubscriptionsEnv, id: string): Promise<void> {
   const db = env.DB;
@@ -225,6 +226,18 @@ export async function reconcileSource(env: SubscriptionsEnv, id: string): Promis
     .bind(id)
     .first<{ subscriptions: number; cadence: number | null; backfill: number | null }>();
   const wanted = (demand?.subscriptions ?? 0) > 0;
+
+  if (CONNECTED.has(source.type)) {
+    const listener = env.SOURCE.getByName(id);
+    if (!wanted) {
+      await listener.hangUp();
+      await db.prepare("UPDATE sources SET status = 'idle', interval_ms = NULL WHERE id = ?").bind(id).run();
+      return;
+    }
+    await db.prepare("UPDATE sources SET status = CASE WHEN status = 'idle' THEN 'active' ELSE status END WHERE id = ?").bind(id).run();
+    await listener.listen({ sourceId: id, config: JSON.parse(source.config) as Record<string, unknown> });
+    return;
+  }
 
   if (!POLLED.has(source.type)) {
     const status = wanted ? "active" : "idle";

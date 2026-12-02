@@ -702,7 +702,7 @@ export function dashboard(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono
         <ul class="facts">
           <li><span>Kind</span>{source.type}</li>
           <li><span>State</span><State of={poller?.status ?? source.status} /></li>
-          {source.interval_ms ? <li><span>Checked</span>every {every(source.interval_ms)}</li> : <li><span>Arrives</span>{source.type === "webhook" ? `at /in/webhook/${String(config.name)}` : source.type === "email" ? "by Email Routing" : `at /v1/push/${String(config.name)}`}</li>}
+          {source.interval_ms ? <li><span>Checked</span>every {every(source.interval_ms)}</li> : <li><span>Arrives</span>{source.type === "websocket" ? "over a WebSocket Subscriptions holds open" : source.type === "webhook" ? `at /in/webhook/${String(config.name)}` : source.type === "email" ? "by Email Routing" : `at /v1/push/${String(config.name)}`}</li>}
           {poller ? <><li><span>Last checked</span><When at={poller.lastCheckedAt} /></li><li><span>Last changed</span><When at={poller.lastChangedAt} /></li><li><span>Next check</span><When at={poller.nextPollAt} /></li><li><span>Items seen</span>{poller.seenItems}</li></> : null}
           {poller?.pendingHandoffs ? <li><span>Waiting to hand off</span>{poller.pendingHandoffs}</li> : null}
         </ul>

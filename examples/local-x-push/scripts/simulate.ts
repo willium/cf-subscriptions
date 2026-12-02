@@ -1,16 +1,17 @@
 /**
- * Simulates x.com push notifications arriving from your Mac without needing a browser, creates a
- * third subscriber at runtime using the `x-account-topic` template, and prints which subscriptions
- * emitted.
+ * Stands in for the Mac bridge without a browser: serves the same stream, and emits a few
+ * notifications once Subscriptions has connected to it.
  *
- *   SUBSCRIPTIONS_URL=https://subscriptions-x-push.<you>.workers.dev SUBSCRIPTIONS_API_TOKEN=... bun run scripts/simulate.ts
+ *   X_BRIDGE_AUTHORIZATION="Bearer …" bun run scripts/simulate.ts
+ *   then expose port 8788 through a tunnel (see the README)
+ *
+ * Nothing is emitted until something connects, and nothing connects until a subscription that
+ * reads the stream is active: deploy the Worker and run `POST /v1/sync` first.
  */
-import { Effect } from "effect";
-import { Subscriptions } from "cf-subscriptions";
-import { type RawXNotification, toPushPayload, X_SOURCE_NAME } from "../src/signal";
+import { serveSignals, streamPath } from "../bridge/serve";
+import { type RawXNotification, toSignal } from "../src/signal";
 
-const url = process.env.SUBSCRIPTIONS_URL ?? "http://localhost:8787";
-const token = process.env.SUBSCRIPTIONS_API_TOKEN ?? "";
+const port = Number(process.env.X_BRIDGE_PORT ?? 8788);
 
 const notifications: ReadonlyArray<RawXNotification> = [
   {
@@ -39,25 +40,15 @@ const notifications: ReadonlyArray<RawXNotification> = [
   },
 ];
 
-const program = Effect.gen(function* () {
-  // Add a 3rd subscriber at runtime without touching the local bridge.
-  const dynamic = yield* Subscriptions.instantiate(
-    "x-account-topic",
-    { handles: ["@cloudflare"], question: "Does this announce a new product or platform feature?" },
-    { name: "cf-launches" },
-  );
-  console.log(`created runtime subscriber: ${dynamic.name} (v${dynamic.version})`);
+const stream = serveSignals({ port, authorization: process.env.X_BRIDGE_AUTHORIZATION });
+console.log(`Serving at ws://localhost:${port}${streamPath}. Waiting for Subscriptions to connect…`);
 
-  for (const notif of notifications) {
-    const payload = toPushPayload(notif);
-    const result = yield* Subscriptions.push(X_SOURCE_NAME, payload);
-    console.log(`pushed ${payload.metadata.from ?? "unknown"} → ${result.observationIds.join(", ")}`);
-  }
+while (stream.subscribers === 0) await new Promise((resolve) => setTimeout(resolve, 250));
 
-  console.log(`\nInspect each subscription's runs and step funnel at ${url}/`);
-});
-
-Effect.runPromise(program.pipe(Effect.provide(Subscriptions.client({ url, token })))).catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+for (const notification of notifications) {
+  const signal = toSignal({ ...notification, receivedAt: new Date().toISOString() });
+  stream.emit(signal);
+  console.log(`emitted ${signal.handle ?? "unknown"}: ${signal.text.slice(0, 80)}`);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
+console.log("Done. Leave this running to stay subscribed to, or press Ctrl+C.");

@@ -285,12 +285,14 @@ export function api(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono<Conte
   app.get("/v1/sources/:id", async (c) => {
     const source = await c.env.DB.prepare("SELECT * FROM sources WHERE id = ?").bind(c.req.param("id")).first<SourceRow>();
     if (!source) throw new UserError(`No source "${c.req.param("id")}"`, 404);
-    const [subscriptions, poller] = await Promise.all([
+    const [subscriptions, poller, connection] = await Promise.all([
       c.env.DB.prepare("SELECT sub.id, sub.name, sub.status, ss.cadence_ms FROM subscription_sources ss JOIN subscriptions sub ON sub.id = ss.subscription_id WHERE ss.source_id = ?").bind(source.id).all(),
       // Live state from the source's own Durable Object, which is fresher than its last report to D1.
       source.interval_ms ? c.env.SOURCE.getByName(source.id).status() : null,
+      // For a source Subscriptions connects to: whether it is connected right now.
+      source.type === "websocket" ? c.env.SOURCE.getByName(source.id).connection() : null,
     ]);
-    return c.json({ source: { ...source, config: JSON.parse(source.config) }, subscriptions: subscriptions.results, poller });
+    return c.json({ source: { ...source, config: JSON.parse(source.config) }, subscriptions: subscriptions.results, poller, connection });
   });
 
   app.post("/v1/sources/:id/poll", async (c) => {
