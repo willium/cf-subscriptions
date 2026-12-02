@@ -357,7 +357,7 @@ export function dashboard(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono
           <div class="ends">
             Reads from{" "}
             {sources.results.map((s, i) => (
-              <>{i > 0 ? ", " : ""}<a href={`/sources/${s.id}`}><strong>{describeSource(s.type, JSON.parse(s.config))}</strong></a> <span class="quiet">({s.type}, {s.interval_ms ? `every ${every(s.interval_ms)}` : "pushed"})</span></>
+              <>{i > 0 ? ", " : ""}<a href={`/sources/${s.id}`}><strong>{describeSource(s.type, JSON.parse(s.config))}</strong></a> <span class="quiet">({s.type}, {s.interval_ms ? `every ${every(s.interval_ms)}` : s.type === "websocket" ? "stream" : "pushed"})</span></>
             ))}
           </div>
           <ol>
@@ -672,8 +672,8 @@ export function dashboard(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono
               {sources.results.map((s) => (
                 <tr>
                   <td><a href={`/sources/${s.id}`}>{describeSource(s.type, JSON.parse(s.config))}</a>{s.last_error ? <div class="quiet">{s.last_error}</div> : null}</td>
-                  <td>{s.type}</td><td>{s.interval_ms ? `every ${every(s.interval_ms)}` : "pushed"}</td>
-                  <td>{s.interval_ms ? <When at={s.last_checked_at} /> : ""}</td><td><When at={s.last_observed_at} /></td>
+                  <td>{s.type}</td><td>{s.interval_ms ? `every ${every(s.interval_ms)}` : s.type === "websocket" ? "stream" : "pushed"}</td>
+                  <td>{s.interval_ms || s.type === "websocket" ? <When at={s.last_checked_at} /> : ""}</td><td><When at={s.last_observed_at} /></td>
                   <td class="num">{s.observations}</td><td class="num">{s.subscriptions}</td>
                   <td><State of={s.status} />{WORDS[s.status] ? <span class="quiet">, {WORDS[s.status]}</span> : null}</td>
                 </tr>
@@ -689,10 +689,11 @@ export function dashboard(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono
     const db = c.env.DB;
     const source = await db.prepare("SELECT * FROM sources WHERE id = ?").bind(c.req.param("id")).first<SourceRow>();
     if (!source) throw new UserError("There is no source with that id.", 404);
-    const [subscriptions, observations, poller] = await Promise.all([
+    const [subscriptions, observations, poller, connection] = await Promise.all([
       db.prepare("SELECT sub.name, sub.status, ss.cadence_ms FROM subscription_sources ss JOIN subscriptions sub ON sub.id = ss.subscription_id WHERE ss.source_id = ?").bind(source.id).all<{ name: string; status: string; cadence_ms: number | null }>(),
       db.prepare("SELECT * FROM observations WHERE source_id = ? ORDER BY observed_at DESC LIMIT 30").bind(source.id).all<any>(),
       source.interval_ms ? c.env.SOURCE.getByName(source.id).status().catch(() => null) : null,
+      source.type === "websocket" ? c.env.SOURCE.getByName(source.id).connection().catch(() => null) : null,
     ]);
     const config = JSON.parse(source.config) as Record<string, unknown>;
     return c.html(
@@ -702,11 +703,12 @@ export function dashboard(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono
         <ul class="facts">
           <li><span>Kind</span>{source.type}</li>
           <li><span>State</span><State of={poller?.status ?? source.status} /></li>
-          {source.interval_ms ? <li><span>Checked</span>every {every(source.interval_ms)}</li> : <li><span>Arrives</span>{source.type === "webhook" ? `at /in/webhook/${String(config.name)}` : source.type === "email" ? "by Email Routing" : `at /v1/push/${String(config.name)}`}</li>}
+          {source.interval_ms ? <li><span>Checked</span>every {every(source.interval_ms)}</li> : <li><span>Arrives</span>{source.type === "websocket" ? "over a WebSocket Subscriptions holds open" : source.type === "webhook" ? `at /in/webhook/${String(config.name)}` : source.type === "email" ? "by Email Routing" : `at /v1/push/${String(config.name)}`}</li>}
           {poller ? <><li><span>Last checked</span><When at={poller.lastCheckedAt} /></li><li><span>Last changed</span><When at={poller.lastChangedAt} /></li><li><span>Next check</span><When at={poller.nextPollAt} /></li><li><span>Items seen</span>{poller.seenItems}</li></> : null}
           {poller?.pendingHandoffs ? <li><span>Waiting to hand off</span>{poller.pendingHandoffs}</li> : null}
+          {connection ? <><li><span>Connection</span>{connection.connected ? "connected" : "disconnected"}</li>{connection.connectedAt ? <li><span>Connected since</span><When at={connection.connectedAt} /></li> : null}<li><span>Last message</span><When at={connection.lastMessageAt} /></li><li><span>Messages</span>{connection.messages}</li></> : null}
         </ul>
-        {poller?.lastError ?? source.last_error ? <p class="state bad">{poller?.lastError ?? source.last_error}</p> : null}
+        {connection?.lastError ?? poller?.lastError ?? source.last_error ? <p class="state bad">{connection?.lastError ?? poller?.lastError ?? source.last_error}</p> : null}
         {source.interval_ms ? <div class="actions"><form method="post" action={`/sources/${source.id}/poll`} class="inline"><button class="plain">Check now</button></form></div> : null}
 
         <h2>Read by</h2>

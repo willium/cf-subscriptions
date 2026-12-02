@@ -285,12 +285,14 @@ export function api(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono<Conte
   app.get("/v1/sources/:id", async (c) => {
     const source = await c.env.DB.prepare("SELECT * FROM sources WHERE id = ?").bind(c.req.param("id")).first<SourceRow>();
     if (!source) throw new UserError(`No source "${c.req.param("id")}"`, 404);
-    const [subscriptions, poller] = await Promise.all([
+    const [subscriptions, poller, connection] = await Promise.all([
       c.env.DB.prepare("SELECT sub.id, sub.name, sub.status, ss.cadence_ms FROM subscription_sources ss JOIN subscriptions sub ON sub.id = ss.subscription_id WHERE ss.source_id = ?").bind(source.id).all(),
       // Live state from the source's own Durable Object, which is fresher than its last report to D1.
       source.interval_ms ? c.env.SOURCE.getByName(source.id).status() : null,
+      // For a source Subscriptions connects to: whether it is connected right now.
+      source.type === "websocket" ? c.env.SOURCE.getByName(source.id).connection() : null,
     ]);
-    return c.json({ source: { ...source, config: JSON.parse(source.config) }, subscriptions: subscriptions.results, poller });
+    return c.json({ source: { ...source, config: JSON.parse(source.config) }, subscriptions: subscriptions.results, poller, connection });
   });
 
   app.post("/v1/sources/:id/poll", async (c) => {
@@ -447,16 +449,23 @@ export async function reconcile(runtime: Runtime): Promise<{ deliveries: number;
     await env.PROCESS_QUEUE.sendBatch(stuck.results.map((r) => ({ body: { t: "observe", observationId: r.observation_id } satisfies QueueMessage })));
   }
 
-  // A polled source that has not reported within three intervals has stopped. Say so, and restart it.
-  const sources = await db.prepare("SELECT * FROM sources WHERE interval_ms IS NOT NULL AND status IN ('active', 'failing')").all<SourceRow>();
+  // A polled or connected source that has not reported within three intervals (or 15 min) has stopped. Say so, and restart it.
+  const sources = await db.prepare("SELECT * FROM sources WHERE (interval_ms IS NOT NULL OR type = 'websocket') AND status IN ('active', 'failing')").all<SourceRow>();
   let staleSources = 0;
   for (const source of sources.results) {
     const allowed = Math.max(3 * (source.interval_ms ?? 0), 15 * 60_000);
     const last = Date.parse(source.last_checked_at ?? source.created_at);
     if (now - last <= allowed) continue;
     staleSources += 1;
-    await db.prepare("UPDATE sources SET status = 'stale', last_error = ? WHERE id = ?").bind(`No successful check since ${source.last_checked_at ?? "it was created"}`, source.id).run();
-    await env.SOURCE.getByName(source.id).pollNow().catch(() => undefined);
+    const note = source.type === "websocket" ? `No connection heartbeat since ${source.last_checked_at ?? "it was created"}` : `No successful check since ${source.last_checked_at ?? "it was created"}`;
+    await db.prepare("UPDATE sources SET status = 'stale', last_error = ? WHERE id = ?").bind(note, source.id).run();
+    if (source.type === "websocket") {
+      await env.SOURCE.getByName(source.id)
+        .listen({ sourceId: source.id, config: JSON.parse(source.config) as Record<string, unknown> })
+        .catch(() => undefined);
+    } else {
+      await env.SOURCE.getByName(source.id).pollNow().catch(() => undefined);
+    }
   }
   return { deliveries: due.results.length, runs: stuck.results.length, staleSources };
 }

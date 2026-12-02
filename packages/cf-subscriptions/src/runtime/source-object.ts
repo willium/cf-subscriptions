@@ -1,9 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
+import { assertPublicUrl } from "../core/ssrf";
 import type { SourceType } from "../core/types";
-import { backoffMs, errorMessage, nowIso } from "../core/util";
+import { backoffMs, errorMessage, getPath, nowIso, sha256 } from "../core/util";
 import { log, type SubscriptionsEnv } from "./env";
-import { type NewObservation, recordObservation } from "./observations";
-import { type Candidate, type HttpCursor, poll, PollError } from "./poll";
+import { MAX_BODY_CHARS, type NewObservation, recordObservation } from "./observations";
+import { type Candidate, type HttpCursor, poll, PollError, secret, USER_AGENT } from "./poll";
 
 export interface SourceConfig {
   readonly sourceId: string;
@@ -44,6 +45,37 @@ export interface SourceStatus {
   readonly seenItems: number;
 }
 
+/** A source Subscriptions holds a connection open to. */
+export interface ListenConfig {
+  readonly sourceId: string;
+  readonly config: Record<string, unknown>;
+}
+
+interface Listener extends ListenConfig {
+  stopped: boolean;
+  failures: number;
+  lastError?: string;
+  connectedAt?: string;
+  lastMessageAt?: string;
+  messages: number;
+  reportedAt?: number;
+  reportedStatus?: string;
+  reportedError?: string;
+}
+
+export interface ConnectionStatus {
+  readonly connected: boolean;
+  readonly connectedAt?: string;
+  readonly lastMessageAt?: string;
+  readonly messages: number;
+  readonly failures: number;
+  readonly lastError?: string;
+}
+
+/** How often a connected source is checked on. Also the longest a lost connection goes unnoticed. */
+const WATCH_MS = 30_000;
+const MAX_RECONNECT_MS = 60_000;
+
 /** After this many consecutive failures a source is reported as failing, though polling continues. */
 const FAILING_AFTER = 3;
 const MAX_BACKOFF_MS = 60 * 60_000;
@@ -52,7 +84,8 @@ const HEARTBEAT_MS = 5 * 60_000;
 const SEEN_LIMIT = 5_000;
 
 /**
- * One poller per distinct source, however many subscriptions consume it.
+ * One per distinct source, however many subscriptions consume it: its poller, or for a source
+ * that is a stream, the one connection to it.
  *
  * Everything that changes on every poll lives here: the HTTP cursor, the fingerprints of items
  * already seen, backoff, and an outbox of observations found but not yet handed off. D1 hears
@@ -63,6 +96,14 @@ const SEEN_LIMIT = 5_000;
  * accepted them. An alarm that dies half way is retried, and starts by emptying the outbox.
  */
 export class SourceObject extends DurableObject<SubscriptionsEnv> {
+  /** The open connection, when this source is a stream. Lives only as long as this instance does. */
+  private live?: { readonly socket: WebSocket; readonly listener: Listener };
+  private connecting?: Promise<void>;
+  /** Incremented whenever the desired connection changes or stops, so an in-flight dial discards itself. */
+  private epoch = 0;
+  private draining: Promise<void> = Promise.resolve();
+  private readonly decoder = new TextDecoder();
+
   constructor(ctx: DurableObjectState, env: SubscriptionsEnv) {
     super(ctx, env);
     ctx.storage.sql.exec(`
@@ -119,10 +160,203 @@ export class SourceObject extends DurableObject<SubscriptionsEnv> {
   }
 
   override async alarm(): Promise<void> {
+    const listener = await this.ctx.storage.get<Listener>("listener");
+    if (listener) return listener.stopped ? undefined : this.watch(listener);
     const state = await this.ctx.storage.get<State>("state");
     if (!state || state.stopped) return;
     await this.runPoll(state);
   }
+
+  // -- listening ----------------------------------------------------------------------------
+
+  /**
+   * Connects to a stream and stays connected. Called whenever the set of subscriptions consuming
+   * the source changes, so it does nothing if the connection it would make is already there.
+   *
+   * The socket is held in memory. Whatever ends this instance ends the connection too, and the
+   * alarm is what notices: it runs every half minute, finds no socket, and connects again.
+   * Messages sent while no one was connected are the stream's to resend or not.
+   */
+  async listen(config: ListenConfig): Promise<void> {
+    const existing = await this.ctx.storage.get<Listener>("listener");
+    const changed = !existing || JSON.stringify(existing.config) !== JSON.stringify(config.config);
+    if (changed) this.drop();
+    else if (this.live) this.live.listener.reportedStatus = undefined;
+    const listener: Listener = { ...(existing ?? { failures: 0, messages: 0 }), ...config, stopped: false, reportedStatus: undefined };
+    await this.ctx.storage.put("listener", listener);
+    await this.watch(listener);
+  }
+
+  /** Hangs up. Called when no subscription wants the source any more. */
+  async hangUp(): Promise<void> {
+    this.drop();
+    const listener = await this.ctx.storage.get<Listener>("listener");
+    if (listener) await this.ctx.storage.put("listener", { ...listener, stopped: true, connectedAt: undefined });
+    await this.ctx.storage.deleteAlarm();
+  }
+
+  async connection(): Promise<ConnectionStatus> {
+    const listener = this.live?.listener ?? (await this.ctx.storage.get<Listener>("listener"));
+    return {
+      connected: this.live !== undefined,
+      connectedAt: this.live ? listener?.connectedAt : undefined,
+      lastMessageAt: listener?.lastMessageAt,
+      messages: listener?.messages ?? 0,
+      failures: listener?.failures ?? 0,
+      lastError: listener?.lastError,
+    };
+  }
+
+  private drop(): void {
+    this.epoch += 1;
+    this.connecting = undefined;
+    const socket = this.live?.socket;
+    this.live = undefined;
+    try {
+      socket?.close(1000);
+    } catch {
+      // Already closed.
+    }
+  }
+
+  /** Makes sure the connection is up, hands off anything waiting, and arranges to look again. */
+  private async watch(stored: Listener): Promise<void> {
+    const gen = this.epoch;
+    const listener = this.live?.listener ?? stored;
+    if (!this.live) {
+      let pending = this.connecting;
+      if (!pending) {
+        pending = this.dial(listener, gen).finally(() => {
+          if (this.connecting === pending) this.connecting = undefined;
+        });
+        this.connecting = pending;
+      }
+      await pending;
+    }
+    if (gen !== this.epoch) return;
+    await this.drain();
+    if (gen !== this.epoch) return;
+    const connected = this.live !== undefined;
+    await this.reportConnection(listener);
+    if (gen !== this.epoch) return;
+    await this.ctx.storage.put("listener", listener);
+    if (gen === this.epoch && !listener.stopped) {
+      await this.ctx.storage.setAlarm(Date.now() + (connected ? WATCH_MS : backoffMs(listener.failures, 1000, MAX_RECONNECT_MS)));
+    }
+  }
+
+  private async dial(listener: Listener, gen: number): Promise<void> {
+    try {
+      // An outgoing WebSocket is a fetch that asks to be upgraded.
+      const url = assertPublicUrl(String(listener.config.url).replace(/^ws/, "http"));
+      const headers = new Headers({ "user-agent": USER_AGENT });
+      for (const [name, value] of Object.entries((listener.config.headers as Record<string, string | { secret: string }>) ?? {})) {
+        headers.set(name, typeof value === "string" ? value : secret(this.env, value.secret));
+      }
+      headers.set("upgrade", "websocket");
+      const response = await fetch(url, { headers });
+      const socket = response.webSocket;
+      if (gen !== this.epoch) {
+        if (socket) {
+          socket.accept();
+          socket.close(1000);
+        }
+        return;
+      }
+      if (!socket) throw new Error(`${url.host} answered ${response.status} instead of accepting a WebSocket`);
+      socket.accept();
+      this.live = { socket, listener };
+      socket.addEventListener("message", (event) => this.receive(socket, event.data));
+      socket.addEventListener("close", (event) => this.lost(socket, `${url.host} closed the connection (${event.code})`));
+      socket.addEventListener("error", () => this.lost(socket, `The connection to ${url.host} failed`));
+      listener.failures = 0;
+      listener.lastError = undefined;
+      listener.connectedAt = nowIso();
+    } catch (cause) {
+      if (gen !== this.epoch) return;
+      listener.failures += 1;
+      listener.lastError = errorMessage(cause);
+      log("warn", "could not connect to source", { sourceId: listener.sourceId, failures: listener.failures, error: listener.lastError });
+    }
+  }
+
+  /** A message is in the outbox before anything is awaited, so messages are handed off in the order they came. */
+  private receive(socket: WebSocket, data: string | ArrayBuffer): void {
+    if (this.live?.socket !== socket) return;
+    const { listener } = this.live;
+    const raw = typeof data === "string" ? data : this.decoder.decode(data);
+    if (raw === "") return;
+    const body = raw.length > MAX_BODY_CHARS ? raw.slice(0, MAX_BODY_CHARS) : raw;
+    let json: unknown;
+    if (raw.length <= MAX_BODY_CHARS) {
+      try {
+        json = JSON.parse(body);
+      } catch {
+        // Not JSON; it is kept as text.
+      }
+    }
+    const key = typeof listener.config.key === "string" && json !== undefined ? getPath(json, listener.config.key) : undefined;
+    const observation: NewObservation = {
+      sourceId: listener.sourceId,
+      // Left empty when the message does not say what it is. The hand-off fills it with a hash of the message.
+      itemKey: key === undefined || key === null ? "" : String(key),
+      contentType: json === undefined ? "text/plain" : "application/json",
+      body,
+    };
+    this.ctx.storage.sql.exec("INSERT INTO outbox (payload) VALUES (?)", JSON.stringify(observation));
+    listener.messages += 1;
+    listener.lastMessageAt = nowIso();
+    this.ctx.waitUntil(this.drain());
+  }
+
+  private lost(socket: WebSocket, why: string): void {
+    if (this.live?.socket !== socket) return;
+    const { listener } = this.live;
+    this.drop();
+    const gen = this.epoch;
+    listener.failures += 1;
+    listener.lastError = why;
+    log("warn", "lost the connection to a source", { sourceId: listener.sourceId, error: why });
+    // The alarm reconnects, soon: a stream that restarts should not be missed for half a minute.
+    this.ctx.waitUntil(
+      (async () => {
+        if (this.epoch !== gen) return;
+        await this.ctx.storage.put("listener", listener);
+        if (this.epoch !== gen) return;
+        await this.ctx.storage.setAlarm(Date.now() + backoffMs(listener.failures, 1000, MAX_RECONNECT_MS));
+      })(),
+    );
+  }
+
+  /** Empties the outbox, one hand-off at a time. What cannot be handed off stays for the next message or the alarm. */
+  private drain(): Promise<void> {
+    this.draining = this.draining
+      .then(() => this.flushOutbox())
+      .then(
+        () => undefined,
+        (cause) => log("warn", "could not hand off observations", { error: errorMessage(cause) }),
+      );
+    return this.draining;
+  }
+
+  /** Writes a connection's health to D1 when it changes, or when a heartbeat is due. */
+  private async reportConnection(listener: Listener): Promise<void> {
+    const status = listener.failures >= FAILING_AFTER ? "failing" : "active";
+    const due = !listener.reportedAt || Date.now() - listener.reportedAt >= HEARTBEAT_MS;
+    if (!due && status === listener.reportedStatus && listener.lastError === listener.reportedError) return;
+    try {
+      await this.env.DB.prepare("UPDATE sources SET status = ?, last_checked_at = ?, last_error = ?, consecutive_failures = ? WHERE id = ? AND status != 'idle'")
+        .bind(status, this.live ? nowIso() : null, listener.lastError ?? null, listener.failures, listener.sourceId)
+        .run();
+      listener.reportedAt = Date.now();
+      listener.reportedStatus = status;
+      listener.reportedError = listener.lastError;
+    } catch (cause) {
+      log("warn", "could not report source health", { sourceId: listener.sourceId, error: errorMessage(cause) });
+    }
+  }
+
+  // -- polling ------------------------------------------------------------------------------
 
   private async runPoll(state: State): Promise<{ observations: number; error?: string }> {
     let observations = 0;
@@ -219,15 +453,16 @@ export class SourceObject extends DurableObject<SubscriptionsEnv> {
   }
 
   /** Hands off everything in the outbox, oldest first. Stops, and leaves the rest, on the first failure. */
-  private async flushOutbox(state: State): Promise<number> {
+  private async flushOutbox(state?: State): Promise<number> {
     const sql = this.ctx.storage.sql;
     const pending = sql.exec<{ id: number; payload: string }>("SELECT id, payload FROM outbox ORDER BY id").toArray();
     for (const row of pending) {
-      const observation = JSON.parse(row.payload) as NewObservation;
+      const stored = JSON.parse(row.payload) as NewObservation;
+      const observation = stored.itemKey ? stored : { ...stored, itemKey: await sha256(stored.body) };
       const { id } = await recordObservation(this.env, observation);
       sql.exec("DELETE FROM outbox WHERE id = ?", row.id);
       sql.exec("UPDATE seen SET observation_id = ? WHERE key = ?", id, observation.itemKey);
-      if (state.document) state.document.observationId = id;
+      if (state?.document) state.document.observationId = id;
     }
     return pending.length;
   }
