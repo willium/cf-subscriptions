@@ -555,7 +555,7 @@ Calling `events/subscribe`, `events/poll`, or `events/stream` against a deployed
 
 For something Cloudflare cannot acquire itself—a social network's API, a mailbox behind OAuth, a browser on your own machine—there are two ways in:
 
-- **Serve a stream ([`Source.websocket`](#streams)):** expose a WebSocket (e.g. behind a Cloudflare Tunnel) and let Subscriptions connect on demand. Your connector holds no Cloudflare credentials and stays idle when nothing subscribes. See [`examples/local-x-push`](../../examples/local-x-push/README.md).
+- **Serve a stream ([`Source.websocket`](#streams)):** expose a WebSocket (e.g. behind a Cloudflare Tunnel) and let Subscriptions connect on demand. Your connector holds no Cloudflare credentials and stays idle when nothing subscribes. See [`examples/local-x-stream`](../../examples/local-x-stream/README.md).
 - **Push observations (`Source.custom`):** push over HTTP to `/v1/push/<name>` when outbound-only requests are simpler.
 
 A custom source has no poller. Something of yours pushes observations in, and the subscription does not know the difference.

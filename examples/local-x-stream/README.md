@@ -1,6 +1,6 @@
 # Subscribing to a stream on your own machine (`x.com` notifications)
 
-An example built on [`cf-subscriptions`](../../packages/cf-subscriptions) showing how Cloudflare Subscriptions subscribes to something only a machine you own can see: your Mac, with `x.com` open in Playwright, serves each push notification as a stream, and Subscriptions connects to it.
+This [`cf-subscriptions`](../../packages/cf-subscriptions) example shows how to subscribe to a stream served from a local machine. On a Mac, Playwright opens `x.com` and a local bridge streams each push notification. Cloudflare Subscriptions connects to that stream.
 
 ```
 x.com push (Mac Playwright browser)
@@ -15,7 +15,7 @@ x.com push (Mac Playwright browser)
               └─▶ runtime subscribers   → webhooks, agents, or live WebSocket/SSE
 ```
 
-The Mac is not special. The bridge does not know about Cloudflare, holds no Cloudflare credentials and makes no requests: it accepts a WebSocket and writes events to it. `Source.websocket` would read a public firehose the same way. Subscriptions owns everything after the connection: retention, deduplication, per-subscriber matching, Clef/Clairic evaluation, replay, and delivery.
+The Mac isn't special. The bridge has no Cloudflare credentials and makes no requests of its own. It accepts a WebSocket and writes events to it. `Source.websocket` would read a public firehose the same way. Subscriptions handles retention, deduplication, per-subscriber matching, Clef/Clairic evaluation, replay, and delivery.
 
 | File | What it shows |
 |---|---|
@@ -39,7 +39,7 @@ The Mac is not special. The bridge does not know about Cloudflare, holds no Clou
 - **Safe to replay.** Each event carries the notification's tag as `id`, and the source is declared with `key: "id"`. The bridge sends its last 50 events to every new connection, which covers what Subscriptions missed across a drop; what it had already seen maps to the same observation and nothing runs twice.
 - **Replayable history.** Every event is persisted in R2 + D1, so you can create a new subscription or adjust a prompt later and replay past notifications with no side effects.
 
-What it does not do: if both the connection is down and more than 50 notifications arrive before it is back, the older ones are missed. And if the Mac is asleep, nothing is being observed at all; the source is reported as failing after three failed attempts to connect.
+If more than 50 notifications arrive while the connection is down, the oldest ones are lost. Nothing is observed while the Mac is asleep. After three failed connection attempts, the source shows as failing.
 
 ## Give the bridge a URL
 
@@ -68,7 +68,7 @@ wrangler deploy
 curl -X POST https://<worker>/v1/sync -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN"
 ```
 
-The sync registers the subscriptions, and that is when Subscriptions first connects to the bridge. If the bridge is not up yet, it keeps trying.
+Sync registers the subscriptions and starts the first connection to the bridge. If the bridge isn't running yet, Subscriptions keeps trying.
 
 ## Run the bridge
 
@@ -93,7 +93,7 @@ pnpm test                                                            # workerd t
 X_BRIDGE_AUTHORIZATION="Bearer …" bun run scripts/simulate.ts        # serves the stream; emits once connected to
 ```
 
-See whether Subscriptions is connected, and what has arrived:
+Check whether Subscriptions has connected and which notifications have arrived:
 
 ```sh
 curl https://<worker>/v1/sources -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN"
