@@ -1,0 +1,40 @@
+// Subscriptions fed by a local Playwright bridge watching x.com push notifications on a Mac.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "subscriptions-x-push",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  "observability": { "enabled": true },
+
+  // Once a minute: sync definitions after a deploy, repair interrupted work, expire old observations.
+  "triggers": { "crons": ["* * * * *"] },
+
+  "d1_databases": [{ "binding": "DB", "database_name": "subscriptions-x-push" }],
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "subscriptions-x-push" }],
+  "queues": {
+    "producers": [
+      { "queue": "subscriptions-x-push-process", "binding": "PROCESS_QUEUE" },
+      { "queue": "subscriptions-x-push-delivery", "binding": "DELIVERY_QUEUE" }
+    ],
+    "consumers": [
+      { "queue": "subscriptions-x-push-process", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 5 },
+      { "queue": "subscriptions-x-push-delivery", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 10 }
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "SOURCE", "class_name": "SourceObject" },
+      { "name": "SUBSCRIPTION", "class_name": "SubscriptionObject" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "SubscriptionObject"] }],
+  "workflows": [{ "name": "subscriptions-x-push-replay", "binding": "REPLAY", "class_name": "ReplayWorkflow" }],
+  "ai": { "binding": "AI" },
+  "version_metadata": { "binding": "CF_VERSION_METADATA" }
+
+  // Secrets, set with `wrangler secret put`:
+  //   SUBSCRIPTIONS_API_TOKEN       bearer token for the API, dashboard, and /v1/push/x-notifications
+  //   SUBSCRIPTIONS_SIGNING_SECRET  root secret for signing outbound webhooks
+}
