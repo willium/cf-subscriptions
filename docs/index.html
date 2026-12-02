@@ -317,7 +317,7 @@
   <h1 class="sr-only">Cloudflare Subscriptions</h1>
   <section class="sec">
     <h2 class="sec-title">What?</h2>
-    <p class="text">Extend <a href="https://developers.cloudflare.com/queues/event-subscriptions/">Event Subscriptions</a> into a first-class Cloudflare resource for programmable observation of anything on the web. This builds on the <a href="https://blog.cloudflare.com/cloudflare-openai-discovery-agentic-web#making-discovery-easier">change signals that Cloudflare already sends to OpenAI</a>, which tell its crawler when a page is worth another visit.</p>
+    <p class="text">Extend <a href="https://developers.cloudflare.com/queues/event-subscriptions/">Event Subscriptions</a> into a first-class Cloudflare resource for programmable observation of anything on the web.</p>
   </section>
 
   <section class="sec">
@@ -342,7 +342,10 @@
         <svg id="diagram" viewBox="12 -40 1040 692" role="group" aria-label="Diagram of Cloudflare Subscriptions: sources, Cloudflare, and destinations"></svg>
       </div>
       <figcaption class="fig-caption">
-        <span id="figNote"></span>
+        <span>
+          <span id="figNote"></span>
+          <span id="publisherNote" hidden>In a research pilot, Cloudflare sends page-change signals to help OpenAI’s crawler decide when to revisit a page. <a href="https://blog.cloudflare.com/cloudflare-openai-discovery-agentic-web/#making-discovery-easier">Read about the pilot.</a></span>
+        </span>
         <span>Orange: push. Dashed line: poll. Dashed box: proposed. Dotted line: a product in use. Violet: MCP.</span>
       </figcaption>
     </figure>
@@ -996,6 +999,7 @@
   function setView(key) {
     const v = VIEWS[key] || VIEWS.full;
     figNote.textContent = v.note;
+    document.getElementById('publisherNote').hidden = key !== 'publish';
     tabBtns.forEach(b => {
       const on = b.dataset.view === key;
       b.classList.toggle('active', on);
