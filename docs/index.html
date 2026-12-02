@@ -834,20 +834,23 @@
 
   // Column 3: Fan-out Queue & Subscriptions
   // The subscriptions sit in a blue group, the colour of "User Cloudflare account": the user creates them, and Cloudflare runs them.
-  el('rect', { class: 'zone-ul', x: 498, y: 112, width: 284, height: 446, rx: 9 }, gSub);
+  el('rect', { class: 'zone-ul', x: 488, y: 112, width: 294, height: 446, rx: 9 }, gSub);
   el('rect', { class: 'zpill-ul', x: 518, y: 101, width: 238, height: 22, rx: 4 }, gSub);
   const yours = el('text', { class: 'ztxt-ul', x: 528, y: 115.5 }, gSub);
   el('tspan', {}, yours, 'User subscriptions');
   el('tspan', { dx: 8, style: 'font-weight:400' }, yours, 'Cloudflare runs them');
-  const q = box(gSub, 504, 50, 272, 48, 'card-cf');
+  const q = box(gSub, 488, 50, 288, 48, 'card-cf');
   icon(q, 'queue', 11, 12, '#FFF2E5', '#C44D00');
   el('text', { class: 't-h', x: 43, y: 24 }, q, 'Processing queue');
   el('text', { class: 't-s', x: 43, y: 39 }, q, 'Sends each event to its subscriptions');
-  el('path', { class: 'edge', d: 'M462,418 H483 V74 H500', 'marker-end': 'url(#a-slate)' }, gSub);
-  el('path', { class: 'edge-replay', d: 'M462,518 H478 V452 H489', 'marker-end': 'url(#a-cf)' }, gStore);
+  el('path', { class: 'edge', d: 'M462,418 H478 V74 H486', 'marker-end': 'url(#a-slate)' }, gSub);
+  el('path', { class: 'edge-replay', d: 'M462,518 H478 V452 H486', 'marker-end': 'url(#a-cf)' }, gStore);
+
+  // One queue feeds each subscription at the height of its first filter.
+  el('path', { class: 'edge', d: 'M499,98 V490' }, gSub);
 
   function subCard(y, h, name, color, reads, steps, note, droppedAt) {
-    const c = box(gSub, 504, y, 272, h, 'card');
+    const c = box(gSub, 518, y, 258, h, 'card');
     el('circle', { cx: 16, cy: 19, r: 4.5, fill: color }, c);
     el('text', { class: 't-h', x: 27, y: 23, style: 'font-family:var(--mono);font-size:11.8px' }, c, name);
     let rx = 14;
@@ -856,7 +859,7 @@
     const py = 74;
     const gap = steps.length === 4 ? 54 : 68;
     const cw = steps.length === 4 ? 48 : 58;
-    const pathEnd = droppedAt == null ? 272 : 14 + droppedAt * gap + cw / 2;
+    const pathEnd = droppedAt == null ? 258 : 14 + droppedAt * gap + cw / 2;
     el('path', { d: `M0,${py} H${pathEnd}`, stroke: color, 'stroke-width': 1.6 }, c);
     steps.forEach((s, i) => {
       const sx = 14 + i * gap;
@@ -882,12 +885,12 @@
     el('text', { class: 't-s', x: 14 + lastStep * gap + cw / 2, y: py - 16, 'text-anchor': 'middle' }, c,
       droppedAt == null ? 'Passes' : 'Stops here');
     el('text', { class: 't-s', x: 14, y: h - 14 }, c, note);
-    el('path', { class: 'edge', d: `M512,98 V106 H492 V${y + py} H502`, 'marker-end': 'url(#a-slate)' }, gSub);
+    el('path', { class: 'edge', d: `M499,${y + py} H516`, 'marker-end': 'url(#a-slate)' }, gSub);
   }
 
   subCard(128, 134, 'security-triage', '#0A7B53', ['Stream', 'API'], ['match', 'dedupe', 'extract', 'filter'], 'Event passed. Starts the agent and a Workflow.', null);
   subCard(272, 134, 'pricing-intel',   '#5B21B6', ['Partner', 'Search', 'Page'], ['match', 'dedupe', 'filter'], 'Event passed. Starts Claude Code.', null);
-  subCard(416, 134, 'policy-monitor',  '#0051C3', ['Site', 'Feed'], ['match', 'extract', 'count≥2'], 'The event failed the match. Later steps are skipped.', 0);
+  subCard(416, 134, 'policy-monitor',  '#0051C3', ['Site', 'Feed'], ['match', 'extract', 'count≥2'], 'The match failed. Later steps are skipped.', 0);
 
   // Column 4: User-Land Cloudflare + MCP Events Harnesses
   const MCP_EVENTS = 'https://modelcontextprotocol.io/extensions/events/overview';
@@ -928,7 +931,7 @@
   const runs = box(gStrip, 504, 574, 124, 40, 'card-cf');
   el('text', { class: 't-h', x: 10, y: 18 }, runs, 'Analytics Engine');
   el('text', { class: 't-s', x: 10, y: 32 }, runs, 'Records each run');
-  el('path', { class: 'edge-uses', d: 'M492,490 V594 H500', 'marker-end': 'url(#a-cf)' }, gStrip);
+  el('path', { class: 'edge-uses', d: 'M566,558 V571', 'marker-end': 'url(#a-cf)' }, gStrip);
 
   const retry = box(gStrip, 640, 574, 136, 40, 'card-cf');
   el('text', { class: 't-h', x: 10, y: 18 }, retry, 'Retry queue');
