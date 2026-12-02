@@ -864,10 +864,10 @@
       const isPass = droppedAt == null || i < droppedAt;
       el('rect', { class: isDrop ? 'chip-r chip-drop' : isPass ? 'chip-r chip-pass' : 'chip-r', x: sx, y: py - 12, width: cw, height: 24, rx: 4.5 }, c);
       el('text', { class: 'chip-t', x: sx + cw / 2, y: py + 3.5 }, c, s);
-      if (s === 'Clef' || s === 'Clairic' || s === 'Clef-f') el('circle', { cx: sx + 6, cy: py - 6, r: 2.3, fill: '#F6821F' }, c);
+      if (s === 'extract' || s === 'filter') el('circle', { cx: sx + 6, cy: py - 6, r: 2.3, fill: '#F6821F' }, c);
     });
     // Under each step: the Cloudflare product that the step uses. Steps side by side that use the same product share one bracket.
-    const USES = { dedupe: 'Vectorize', Clairic: 'Workers AI', Clef: 'Workers AI', 'Clef-f': 'Workers AI', 'count≥2': 'Durable Object' };
+    const USES = { dedupe: 'Vectorize', extract: 'Workers AI', filter: 'Workers AI', 'count≥2': 'Durable Object' };
     for (let i = 0; i < steps.length; i++) {
       const product = USES[steps[i]];
       if (!product) continue;
@@ -885,9 +885,9 @@
     el('path', { class: 'edge', d: `M512,98 V106 H492 V${y + py} H502`, 'marker-end': 'url(#a-slate)' }, gSub);
   }
 
-  subCard(128, 134, 'security-triage', '#0A7B53', ['Stream', 'API'], ['match', 'dedupe', 'Clairic', 'Clef'], 'Event passed. Starts the agent and a Workflow.', null);
-  subCard(272, 134, 'pricing-intel',   '#5B21B6', ['Partner', 'Search', 'Page'], ['match', 'dedupe', 'Clef-f'], 'Event passed. Starts Claude Code.', null);
-  subCard(416, 134, 'policy-monitor',  '#0051C3', ['Site', 'Feed'], ['match', 'Clairic', 'count≥2'], 'The event failed the match. Later steps are skipped.', 0);
+  subCard(128, 134, 'security-triage', '#0A7B53', ['Stream', 'API'], ['match', 'dedupe', 'extract', 'filter'], 'Event passed. Starts the agent and a Workflow.', null);
+  subCard(272, 134, 'pricing-intel',   '#5B21B6', ['Partner', 'Search', 'Page'], ['match', 'dedupe', 'filter'], 'Event passed. Starts Claude Code.', null);
+  subCard(416, 134, 'policy-monitor',  '#0051C3', ['Site', 'Feed'], ['match', 'extract', 'count≥2'], 'The event failed the match. Later steps are skipped.', 0);
 
   // Column 4: User-Land Cloudflare + MCP Events Harnesses
   const MCP_EVENTS = 'https://modelcontextprotocol.io/extensions/events/overview';
