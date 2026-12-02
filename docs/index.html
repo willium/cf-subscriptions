@@ -888,7 +888,7 @@
   }
 
   subCard(128, 134, 'security-triage', '#0A7B53', ['Stream', 'API'], ['match', 'dedupe', 'extract', 'filter'], 'Event passed. Starts the agent and a Workflow.', null);
-  subCard(272, 134, 'pricing-intel',   '#5B21B6', ['Partner', 'Search', 'Page'], ['match', 'dedupe', 'filter'], 'Event passed. Starts Claude Code.', null);
+  subCard(272, 134, 'pricing-intel',   '#5B21B6', ['Partner', 'Search', 'Page'], ['match', 'dedupe', 'filter'], 'Event passed. Notifies the MCP client.', null);
   subCard(416, 134, 'policy-monitor',  '#0051C3', ['Site', 'Feed'], ['match', 'extract', 'count≥2'], 'The match failed. Later steps are skipped.', 0);
 
   // Column 4: User-Land Cloudflare + MCP Events Harnesses
@@ -897,21 +897,20 @@
   el('rect', { class: 'zpill-ul', x: 824, y: 9, width: 162, height: 22, rx: 4 }, gDest);
   el('text', { class: 'ztxt-ul', x: 834, y: 23.5 }, gDest, 'User Cloudflare account');
 
-  el('rect', { class: 'zone-mcp', x: 810, y: 360, width: 238, height: 214, rx: 9 }, gDest);
+  el('rect', { class: 'zone-mcp', x: 810, y: 360, width: 238, height: 128, rx: 9 }, gDest);
   el('rect', { class: 'zpill-mcp', x: 824, y: 349, width: 188, height: 22, rx: 4 }, gDest);
   el('text', { class: 'ztxt-mcp', x: 834, y: 363.5 }, gDest, 'Outside Cloudflare: MCP Events');
 
   // A line of text at the bottom of the MCP box, linked to the proposal.
   const proposal = el('a', { href: MCP_EVENTS, target: '_blank', rel: 'noopener' }, gDest);
-  el('text', { class: 't-s', x: 822, y: 565, style: 'fill:var(--violet)' }, proposal, 'Read the MCP Events proposal (SEP-3415)');
+  el('text', { class: 't-s', x: 822, y: 479, style: 'fill:var(--violet)' }, proposal, 'Read the MCP Events proposal (SEP-3415)');
 
   const DEST_CARDS = [
     { y: 42,  h: 66, cls: 'card-ul',  ic: 'agent',   bg: '#F0F6FF', col: '#0051C3', t: 'Agent', s: 'Durable Object, RPC call' },
     { y: 116, h: 66, cls: 'card-ul',  ic: 'bolt',    bg: '#F0F6FF', col: '#0051C3', t: 'Workflow', s: 'One run per event' },
     { y: 190, h: 66, cls: 'card-ul',  ic: 'queue',   bg: '#F0F6FF', col: '#0051C3', t: 'User Queue or Worker', s: 'User code handles the event' },
     { y: 264, h: 66, cls: 'card-ul',  ic: 'browser', bg: '#F0F6FF', col: '#0051C3', t: 'Dashboard', s: 'Live stream (SSE)' },
-    { y: 388, h: 74, cls: 'card-mcp', ic: 'term',    bg: '#F4F1FE', col: '#5B21B6', t: 'Claude Code on a laptop', s: 'MCP Events: stream or poll', href: MCP_EVENTS },
-    { y: 474, h: 74, cls: 'card-mcp', ic: 'term',    bg: '#F4F1FE', col: '#5B21B6', t: 'Other agents', s: 'Webhook or stream' }
+    { y: 388, h: 74, cls: 'card-mcp', ic: 'term',    bg: '#F4F1FE', col: '#5B21B6', t: 'Agent connected to MCP', s: 'Streams or polls /mcp', href: MCP_EVENTS }
   ];
   for (const d of DEST_CARDS) {
     const c = box(d.href ? el('a', { href: d.href, target: '_blank', rel: 'noopener' }, gDest) : gDest, 822, d.y, 214, d.h, d.cls);
@@ -923,7 +922,6 @@
   el('path', { class: 'edge-green', d: 'M776,202 H794 V75 H818', 'marker-end': 'url(#a-green)' }, gDest);
   el('path', { class: 'edge-green', d: 'M776,202 H794 V149 H818', 'marker-end': 'url(#a-green)' }, gDest);
   el('path', { class: 'edge-mcp', d: 'M776,346 H796 V425 H818', 'marker-end': 'url(#a-violet)' }, gDest);
-  el('path', { class: 'edge-mcp', d: 'M776,346 H796 V511 H818', 'marker-end': 'url(#a-violet)' }, gDest);
 
   // Two more products, each joined to the place that uses it.
   const runs = box(gStrip, 504, 574, 124, 40, 'card-cf');
@@ -936,7 +934,7 @@
   el('text', { class: 't-s', x: 10, y: 32 }, retry, 'Retries failed events');
   // The retry line touches each delivery.
   el('path', { class: 'edge-uses', d: 'M776,594 H806 V75' }, gStrip);
-  for (const y of [75, 149, 297, 425, 511]) el('circle', { cx: 806, cy: y, r: 2.4, fill: '#C44D00' }, gStrip);
+  for (const y of [75, 149, 297, 425]) el('circle', { cx: 806, cy: y, r: 2.4, fill: '#C44D00' }, gStrip);
 
   // =========================================================================
   // CURRENT STATE: EACH USER RUNS A SEPARATE MONITOR
