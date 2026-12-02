@@ -14,6 +14,7 @@ An agent or application should spend nothing on reasoning while there is nothing
 
 | Topic | Where to look |
 |---|---|
+| Interactive architecture walkthrough | [Walkthrough](https://willium.github.io/cf-subscriptions/) ([source](docs/index.html)) |
 | Stack placement & extending Queues Event Subscriptions | [Where it sits in the stack](#where-it-sits-in-the-stack) |
 | Data infrastructure, competitive landscape & phases | [Why this belongs in Cloudflare](#why-this-belongs-in-cloudflare) |
 | Code, plans, and templates | [A subscription in code](#a-subscription-in-code) and [a subscription as data](#a-subscription-as-data) |
