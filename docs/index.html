@@ -204,9 +204,7 @@
     justify-content: space-between;
     gap: 6px 16px;
   }
-  .architecture-details { margin-top: 14px; }
-  .architecture-details summary { color: var(--blue); cursor: pointer; font-weight: 500; width: fit-content; }
-  .architecture-details[open] summary { margin-bottom: 12px; }
+  #system-views { margin-top: 24px; }
   .fig-caption strong { color: var(--ink-2); font-weight: 600; }
 
   /* SVG Layer Transitions & Styles (Cloudflare, NO card sidebars) */
@@ -390,8 +388,7 @@
         <figcaption class="fig-caption">In a research pilot, Cloudflare sends page-change signals to help OpenAI’s crawler decide when to revisit a page. <a href="https://blog.cloudflare.com/cloudflare-openai-discovery-agentic-web/#making-discovery-easier">Read about the pilot.</a></figcaption>
       </figure>
     </div>
-    <details id="system-views" class="architecture-details">
-      <summary>Show me the architecture</summary>
+    <div id="system-views">
       <div class="fig-bar view-tabs" role="tablist" aria-label="System architecture">
         <button class="vtab active" role="tab" aria-selected="true" data-view="full">Full System</button>
         <button class="vtab" role="tab" aria-selected="false" data-view="sources">Sources</button>
@@ -408,7 +405,7 @@
           <span>Orange: push. Dashed line: poll. Dashed box: proposed. Dotted line: a product in use. Violet: MCP.</span>
         </figcaption>
       </figure>
-    </details>
+    </div>
   </section>
 
   <section id="api" class="sec">
@@ -1086,8 +1083,6 @@
     destinations: { focus: ['g-dest', 'g-strip'], note: 'Cloudflare calls a hosted agent through RPC. An external agent can receive events through MCP.' }
   };
 
-  const details = document.getElementById('system-views');
-  details.addEventListener('toggle', () => { if (details.open) sizeFlowArrows(); });
   function diagramTabs(selector, initial, render) {
     const tabs = [...document.querySelectorAll(selector)];
     function select(tab) {
@@ -1118,7 +1113,6 @@
     document.getElementById('publisher-view').hidden = key !== 'publish';
   });
   const systemView = qView === 'narrow' ? 'subscriptions' : qView === 'mcp' ? 'destinations' : qView;
-  details.open = Object.hasOwn(VIEWS, systemView);
   diagramTabs('#system-views [role="tab"]', systemView, key => {
     const view = VIEWS[key];
     document.getElementById('figNote').textContent = view.note;
