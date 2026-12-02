@@ -11,7 +11,17 @@ import * as steps from "./steps";
 
 type AnyStream = Stream.Stream<any, any, any>;
 
+function toJsonSchema(schema: Schema.Top): Readonly<Record<string, unknown>> {
+  const document = Schema.toJsonSchemaDocument(schema);
+  const defs = document.definitions && Object.keys(document.definitions).length > 0 ? { $defs: document.definitions } : {};
+  return { ...(document.schema as Record<string, unknown>), ...defs };
+}
+
 export interface SubscriptionOptions<A> {
+  /** Human-readable description, advertised over MCP `events/list`. */
+  readonly description?: string;
+  /** Optional Effect Schema describing the emitted event payload, advertised as `payloadSchema`. */
+  readonly output?: Schema.Top;
   /** Sources piped through steps. Whatever comes out of the end is an event. */
   readonly stream: Stream.Stream<A, unknown, SubscriptionRuntime>;
   /** Existing Cloudflare products, or HTTP endpoints, that receive each event. */
@@ -26,11 +36,17 @@ export interface SubscriptionOptions<A> {
 export interface SubscriptionDefinition<A = unknown> extends SubscriptionOptions<A> {
   readonly _tag: "SubscriptionDefinition";
   readonly name: string;
+  readonly payloadSchema?: Readonly<Record<string, unknown>>;
 }
 
 export interface SubscriptionTemplate<Config = any, A = unknown> {
   readonly _tag: "SubscriptionTemplate";
   readonly name: string;
+  readonly description?: string;
+  /** JSON Schema for `input`, advertised over MCP `events/list`. */
+  readonly inputSchema: Readonly<Record<string, unknown>>;
+  /** Optional JSON Schema for emitted event payloads, advertised over MCP `events/list`. */
+  readonly payloadSchema?: Readonly<Record<string, unknown>>;
   /** Decodes and validates an instance's stored configuration. */
   readonly decode: (input: unknown) => Effect.Effect<Config, Schema.SchemaError>;
   readonly build: (config: Config) => Stream.Stream<A, unknown, SubscriptionRuntime>;
@@ -39,7 +55,12 @@ export interface SubscriptionTemplate<Config = any, A = unknown> {
 }
 
 function define<A>(name: string, options: SubscriptionOptions<A>): SubscriptionDefinition<A> {
-  return { _tag: "SubscriptionDefinition", name, ...options };
+  return {
+    _tag: "SubscriptionDefinition",
+    name,
+    ...options,
+    payloadSchema: options.output ? toJsonSchema(options.output) : undefined,
+  };
 }
 
 /**
@@ -49,7 +70,9 @@ function define<A>(name: string, options: SubscriptionOptions<A>): SubscriptionD
 function template<S extends Schema.Top & { readonly DecodingServices: never }, A>(
   name: string,
   options: {
+    readonly description?: string;
     readonly input: S;
+    readonly output?: Schema.Top;
     readonly build: (config: S["Type"]) => Stream.Stream<A, unknown, SubscriptionRuntime>;
     readonly destinations?: (config: S["Type"]) => ReadonlyArray<DestinationSpec>;
     readonly onEvent?: SubscriptionOptions<A>["onEvent"];
@@ -58,6 +81,9 @@ function template<S extends Schema.Top & { readonly DecodingServices: never }, A
   return {
     _tag: "SubscriptionTemplate",
     name,
+    description: options.description,
+    inputSchema: toJsonSchema(options.input),
+    payloadSchema: options.output ? toJsonSchema(options.output) : undefined,
     decode: Schema.decodeUnknownEffect(options.input) as (input: unknown) => Effect.Effect<S["Type"], Schema.SchemaError>,
     build: options.build,
     destinations: options.destinations,

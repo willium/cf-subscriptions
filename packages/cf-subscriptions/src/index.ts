@@ -23,6 +23,7 @@ export { Clairic, Clef, Decide, Extract, Llm } from "./sdk/models";
 export { type ClientConfig, Subscriptions, SubscriptionsClient, SubscriptionsError } from "./sdk/client";
 export { type RegisteredOperator, StepFailed, StepInvalid, SubscriptionRuntime } from "./sdk/runtime";
 export { verifySignature } from "./core/sign";
+export { MCP_EVENTS_CAPABILITY, MCP_PROTOCOL_VERSION, MCP_SUBSCRIPTION_ID_META, type McpEventOccurrence } from "./core/mcp";
 export type {
   Decision,
   DestinationSpec,

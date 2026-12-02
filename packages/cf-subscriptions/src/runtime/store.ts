@@ -97,8 +97,10 @@ export interface DestinationRow {
   subscription_id: string;
   type: DestinationSpec["type"];
   config: string;
-  origin: "api" | "code";
+  origin: "api" | "code" | "mcp";
   status: "active" | "paused";
+  expires_at?: string | null;
+  secret_enc?: string | null;
   created_at: string;
 }
 

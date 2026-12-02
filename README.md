@@ -21,6 +21,7 @@ An agent or application should spend nothing on reasoning until there is somethi
 | Security investigation | [Security example](examples/security/README.md) |
 | Corroborated news and action | [Prediction market example](examples/prediction-market/README.md) |
 | Pages and authenticated portals | [No-API example](examples/no-api/README.md) |
+| Local machine push bridge (`x.com` notifications) | [Local X push example](examples/local-x-push/README.md) |
 | Runtime ownership and code map | [Architecture](docs/architecture.md) |
 | Shared observation, publisher monetization & buyers | [Business model](docs/business-model.md) |
 | Detailed API examples and configuration | [Library reference](packages/cf-subscriptions/README.md) |
@@ -146,7 +147,7 @@ export { ReplayWorkflow, SourceObject, SubscriptionObject } from "cf-subscriptio
 
 | Worker handler | Responsibility |
 |---|---|
-| `fetch` | Management API, dashboard, and webhook ingestion |
+| `fetch` | Management API, MCP Events (`/mcp`), dashboard, and webhook ingestion |
 | `queue` | Observation processing and delivery retries |
 | `email` | Email ingestion |
 | `scheduled` | Registration, repair, and maintenance |
@@ -305,6 +306,20 @@ The handoff separates delivery from execution:
 The event ID is the operation ID. A repeated delivery returns the same receipt instead of starting another investigation.
 See [`examples/security/src/agent.ts`](examples/security/src/agent.ts). Live integration remains unverified.
 
+### Waking any harness over MCP Events
+
+For harnesses outside the Worker—remote cloud agents, container sessions, or local CLIs behind NAT—the Worker exposes an [MCP Events](https://modelcontextprotocol.io/extensions/events/overview) (`io.modelcontextprotocol/events`, SEP-3415) endpoint at `POST /mcp` using the same bearer token:
+
+| Method | Mode | Role |
+|---|---|---|
+| `server/discover` / `initialize` | — | Advertises `io.modelcontextprotocol/events` (`2026-07-28`) |
+| `events/list` | Discovery | Lists active subscriptions and templates (with Effect schemas serialized as `inputSchema` / `payloadSchema`) |
+| `events/subscribe` / `events/unsubscribe` | Webhook | Verifies the callback with a signed challenge, delivers signed occurrences (`X-MCP-Subscription-Id` + Standard Webhooks headers) with queue retries, and enforces TTL (`refreshBefore`) |
+| `events/stream` | Push (SSE) | Streams `notifications/events/{active,event,heartbeat}` from `SubscriptionObject` with cursor resume |
+| `events/poll` | Poll | Cursor-paginated event retrieval for local or NAT-bound harnesses |
+
+Subscribing to a deployed `Subscription.template` with `arguments` validates the input against its Effect Schema and automatically instantiates or reuses the matching subscription. See the [library reference](packages/cf-subscriptions/README.md#waking-a-harness-over-mcp-events).
+
 ## How it runs on Cloudflare
 
 | Part | Built on | What it does |
@@ -419,7 +434,7 @@ Everything below "tested" runs in the real Workers runtime ([workerd](https://gi
 - RSS, web pages with selectors, custom sources, inbound email, signed inbound webhooks.
 - Search and browser sources against stand-ins for `env.AI.websearch` and `env.BROWSER`: keying, `compare`, secrets, error handling, and scripts carried in plans.
 - Deduplication with corroboration, durable step state, retries from checkpoints, dead deliveries.
-- Live event streams with cursors, the dashboard, authentication and URL checks.
+- Live event streams with cursors, MCP Events (`io.modelcontextprotocol/events`: discovery, poll, push SSE, signed webhook handshake/delivery/expiry, and template instantiation), the dashboard, authentication and URL checks.
 
 **Written against Cloudflare's documentation and not yet run against the live service:**
 
@@ -495,6 +510,7 @@ All under `/v1`, with `Authorization: Bearer <SUBSCRIPTIONS_API_TOKEN>`. The `Su
 | `GET /v1/observations`, `GET /v1/observations/:id`, `.../content` | |
 | `GET /v1/operators/secret?url=` | The signing secret for a remote operator endpoint |
 | `POST /v1/sync`, `GET /v1/health` | |
+| `POST /mcp` | MCP Events (`io.modelcontextprotocol/events`, SEP-3415) JSON-RPC endpoint for waking agent harnesses. Same bearer token. |
 | `POST /in/webhook/:name` | Webhook ingestion. Authenticated per source, by signature. |
 
 ## Design decisions
@@ -524,4 +540,6 @@ examples/security/    a deployable Worker: the security subscription, a template
 examples/prediction-market/
                       a bot that trades a James Bond casting market on paper
 examples/no-api/      a web search, a changelog with no feed, a pricing page and a portal, through Browser Run
+examples/local-x-push/
+                      a local Mac Playwright bridge forwarding x.com push notifications to multiple subscribers
 ```

@@ -21,6 +21,52 @@ export function parseSecret(secret: string): Uint8Array {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
+/** Checks that a client-supplied Standard Webhooks secret is `whsec_<base64>` with 16–256 bytes. */
+export function isValidWebhookSecret(secret: unknown): secret is string {
+  if (typeof secret !== "string" || !secret.startsWith("whsec_")) return false;
+  try {
+    const bytes = parseSecret(secret);
+    return bytes.length >= 16 && bytes.length <= 256;
+  } catch {
+    return false;
+  }
+}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+function fromBase64(value: string): Uint8Array {
+  const raw = atob(value);
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+async function wrapKey(rootSecret: string, context: string, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
+  const raw = await deriveKey(rootSecret, `secret-wrap:${context}`);
+  return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, [usage]);
+}
+
+/** Encrypts a client-supplied secret at rest using AES-GCM keyed from the Worker's root secret. */
+export async function encryptSecret(rootSecret: string, context: string, plaintext: string): Promise<string> {
+  const key = await wrapKey(rootSecret, context, "encrypt");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context) }, key, encoder.encode(plaintext)),
+  );
+  return `v1:${base64(iv)}.${base64(ciphertext)}`;
+}
+
+/** Decrypts a secret wrapped by `encryptSecret`. */
+export async function decryptSecret(rootSecret: string, context: string, wrapped: string): Promise<string> {
+  if (!wrapped.startsWith("v1:")) throw new Error("Unsupported wrapped secret format");
+  const parts = wrapped.slice(3).split(".");
+  if (parts.length !== 2) throw new Error("Malformed wrapped secret");
+  const key = await wrapKey(rootSecret, context, "decrypt");
+  const iv = fromBase64(parts[0]!);
+  const ciphertext = fromBase64(parts[1]!);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context) }, key, ciphertext);
+  return decoder.decode(plain);
+}
+
 export async function signedHeaders(key: Uint8Array, id: string, body: string, now = Date.now()): Promise<Record<string, string>> {
   const timestamp = Math.floor(now / 1000).toString();
   const signature = base64(await hmacSha256(key, `${id}.${timestamp}.${body}`));

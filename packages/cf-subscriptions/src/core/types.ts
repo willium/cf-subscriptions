@@ -122,7 +122,7 @@ export interface StepTrace {
   readonly output?: unknown;
 }
 
-export type DestinationType = "webhook" | "queue" | "workflow" | "agent" | "service" | "handler";
+export type DestinationType = "webhook" | "mcp-webhook" | "queue" | "workflow" | "agent" | "service" | "handler";
 
 export interface DestinationSpec {
   readonly type: DestinationType;
