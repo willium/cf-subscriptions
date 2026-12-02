@@ -1,0 +1,27 @@
+// Test harness: the same Worker with scripted models. See test/worker.ts.
+{
+  "name": "subscriptions-x-push-test",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [{ "binding": "DB", "database_name": "subscriptions", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "subscriptions" }],
+  "queues": {
+    "producers": [
+      { "queue": "subscriptions-process", "binding": "PROCESS_QUEUE" },
+      { "queue": "subscriptions-delivery", "binding": "DELIVERY_QUEUE" }
+    ],
+    "consumers": [
+      { "queue": "subscriptions-process", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 5 },
+      { "queue": "subscriptions-delivery", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 3 }
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "SOURCE", "class_name": "SourceObject" },
+      { "name": "SUBSCRIPTION", "class_name": "SubscriptionObject" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "SubscriptionObject"] }],
+  "vars": { "SUBSCRIPTIONS_API_TOKEN": "test-token", "SUBSCRIPTIONS_SIGNING_SECRET": "test-signing-secret" }
+}
