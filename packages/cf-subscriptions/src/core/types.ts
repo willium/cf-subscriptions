@@ -9,13 +9,16 @@
 /**
  * The sources Subscriptions acquires itself are the ones Cloudflare can reach natively: pages, feeds
  * and APIs by polling, searches through the Web Search API, pages driven in Browser Run, mail by
- * Email Routing, webhooks by HTTP. Anything else is a custom source, fed by whatever you run:
- * there are no per-service API wrappers to maintain.
+ * Email Routing, webhooks by HTTP, and streams by holding a WebSocket open to them. Anything else
+ * is a custom source, fed by whatever you run: there are no per-service API wrappers to maintain.
  */
-export type SourceType = "web" | "rss" | "api" | "search" | "browser" | "email" | "webhook" | "custom";
+export type SourceType = "web" | "rss" | "api" | "search" | "browser" | "websocket" | "email" | "webhook" | "custom";
 
-/** Source types the platform polls on a schedule. Everything else is pushed in. */
+/** Source types the platform polls on a schedule. */
 export const POLLED: ReadonlySet<SourceType> = new Set(["web", "rss", "api", "search", "browser"]);
+
+/** Source types the platform holds a connection open to, for as long as a subscription wants them. */
+export const CONNECTED: ReadonlySet<SourceType> = new Set(["websocket"]);
 
 
 /** Where information comes from. Everything in `config` is part of the source's identity. */

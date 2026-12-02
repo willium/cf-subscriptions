@@ -25,8 +25,8 @@ async function ai(model: string, input: Record<string, unknown>): Promise<unknow
   }
 
   // Clef-flash: pass concrete announcements and vulnerability reports, drop casual chatter.
-  const isSignal = /exclusive|confirms|announcing|launch|cve-|rce|exploited|vulnerability/i.test(text);
-  return { answers: { q: { noul: isSignal ? 0.92 : 0.15 } }, usage: { input_tokens: 30 } };
+  const noteworthy = /exclusive|confirms|announcing|launch|cve-|rce|exploited|vulnerability/i.test(text);
+  return { answers: { q: { noul: noteworthy ? 0.92 : 0.15 } }, usage: { input_tokens: 30 } };
 }
 
 export default Subscriptions.worker({

@@ -28,5 +28,5 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "SubscriptionObject", "TestAgent"] }],
   "workflows": [{ "name": "subscriptions-replay", "binding": "REPLAY", "class_name": "ReplayWorkflow" }],
-  "vars": { "SUBSCRIPTIONS_API_TOKEN": "test-token", "SUBSCRIPTIONS_SIGNING_SECRET": "test-signing-secret", "GITHUB_WEBHOOK_SECRET": "gh-secret" }
+  "vars": { "SUBSCRIPTIONS_API_TOKEN": "test-token", "SUBSCRIPTIONS_SIGNING_SECRET": "test-signing-secret", "GITHUB_WEBHOOK_SECRET": "gh-secret", "FIREHOSE_TOKEN": "Bearer firehose-secret" }
 }

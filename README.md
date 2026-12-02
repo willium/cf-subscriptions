@@ -21,7 +21,7 @@ An agent or application should spend nothing on reasoning until there is somethi
 | Security investigation | [Security example](examples/security/README.md) |
 | Corroborated news and action | [Prediction market example](examples/prediction-market/README.md) |
 | Pages and authenticated portals | [No-API example](examples/no-api/README.md) |
-| Local machine push bridge (`x.com` notifications) | [Local X push example](examples/local-x-push/README.md) |
+| Subscribing to a stream on a machine you own (`x.com` notifications) | [Local X stream example](examples/local-x-push/README.md) |
 | Runtime ownership and code map | [Architecture](docs/architecture.md) |
 | Shared observation, publisher monetization & buyers | [Business model](docs/business-model.md) |
 | Detailed API examples and configuration | [Library reference](packages/cf-subscriptions/README.md) |
@@ -129,7 +129,7 @@ See [Business model](docs/business-model.md) for the publisher-side economics, a
 
 ### Product boundaries in this prototype
 
-- Sources are generic: pages, feeds, APIs, search, browsers, email, and webhooks.
+- Sources are generic: pages, feeds, APIs, search, browsers, streams served over a WebSocket, email, and webhooks.
 - External connectors push anything the runtime cannot acquire itself (`Source.custom`).
 - The prototype does not wrap services such as X, Gmail, or Slack.
 - Effect is the code interface; any HTTP client can create a JSON plan.
@@ -324,7 +324,7 @@ Subscribing to a deployed `Subscription.template` with `arguments` validates the
 
 | Part | Built on | What it does |
 |---|---|---|
-| Source poller | [Durable Object](https://developers.cloudflare.com/durable-objects/), [alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) | One per distinct source. Holds the HTTP cursor, fingerprints of what it has seen, backoff, and an outbox. |
+| Source poller / stream | [Durable Object](https://developers.cloudflare.com/durable-objects/), [alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) | One per distinct source. Holds the HTTP cursor, seen fingerprints, backoff, and outbox—or the shared WebSocket connection for `Source.websocket`. |
 | Search and browser sources | [Web Search API](https://developers.cloudflare.com/web-search/), [Browser Run](https://developers.cloudflare.com/browser-run/) | Polled by the same Durable Object: a standing query, an AI extraction of a page, or a Puppeteer script. |
 | Push ingestion | Worker `fetch` and [`email`](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) | Webhooks (signature-verified), [Email Routing](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/), and a push API for custom sources. |
 | Observations | [R2](https://developers.cloudflare.com/r2/) and [D1](https://developers.cloudflare.com/d1/) | Raw content in R2; an envelope with a content hash in D1. |
@@ -343,7 +343,7 @@ Subscribing to a deployed `Subscription.template` with `arguments` validates the
 ### Sources are shared
 
 - **Identity:** source type and fields that affect the returned content.
-- **Sharing:** identical source definitions use one poller at the shortest requested interval.
+- **Sharing:** identical source definitions use one poller at the shortest requested interval, or one shared WebSocket connection.
 - **Matching:** rules belong to each subscription's relationship with the source.
 
 For example, two subscriptions can read one inbox and match different senders.
@@ -411,7 +411,7 @@ yield* Subscriptions.events("announcements", { cursor: lastSeen }).pipe(Stream.r
 
 | Boundary | Prototype behavior |
 |---|---|
-| Outbound URLs | Allow HTTP(S); reject embedded credentials, private addresses, loopback, link-local addresses, and internal hostnames |
+| Outbound URLs | Allow HTTP(S) and WS(S); reject embedded credentials, private addresses, loopback, link-local addresses, and internal hostnames |
 | Outbound signatures | Derive a key per destination from the root secret; include a timestamp |
 | Inbound webhooks | Verify GitHub, Standard Webhooks, or token authentication when `verify` is set; accept any request when it is absent |
 | Source secrets | Refer to environment names; refuse runtime-owned `SUBSCRIPTIONS_*` names |
@@ -432,6 +432,7 @@ Everything below "tested" runs in the real Workers runtime ([workerd](https://gi
 - The three core architecture tests: two subscriptions sharing one source with different rules and destinations; changing a subscription at runtime and replaying history through it with nothing delivered; and no event lost across a destination outage, a failing source, an interrupted hand-off and an interrupted run.
 - Code-defined subscriptions, plans, templates, registered and remote operators.
 - RSS, web pages with selectors, custom sources, inbound email, signed inbound webhooks.
+- WebSocket sources against a stand-in stream: connecting on demand, sharing one connection, hanging up when unwanted, reconnecting, and reporting a stream that cannot be reached.
 - Search and browser sources against stand-ins for `env.AI.websearch` and `env.BROWSER`: keying, `compare`, secrets, error handling, and scripts carried in plans.
 - Deduplication with corroboration, durable step state, retries from checkpoints, dead deliveries.
 - Live event streams with cursors, MCP Events (`io.modelcontextprotocol/events`: discovery, poll, push SSE, signed webhook handshake/delivery/expiry, and template instantiation), the dashboard, authentication and URL checks.
@@ -443,13 +444,12 @@ Everything below "tested" runs in the real Workers runtime ([workerd](https://gi
 - [Browser Run](https://developers.cloudflare.com/browser-run/) (`render: true`, the `json` Quick Action and `script()`) and the [Web Search API](https://developers.cloudflare.com/web-search/), written against the shapes in the installed `@cloudflare/workers-types`. Analytics Engine writes, and the Pi agent in the example, which type-checks against the installed Pi packages and bundles but has not handled a real event.
 - Deployment itself. Nothing in this repository has been deployed yet.
 
-**External connectors:** services such as X, OAuth-protected mailboxes, or a browser using local cookies may need a separate connector.
+**External connectors:** services such as X, OAuth-protected mailboxes, or a browser using local cookies may need a separate connector, on a machine of yours. There are two ways to bring what it sees in.
 
-- Declare a `Source.custom`.
-- Push observations to `POST /v1/push/<name>`.
-- The runtime applies matching, processing, and replay as it does for other sources.
+- Serve it as a stream and let Subscriptions subscribe: declare `Source.websocket({ url })`, and expose the connector through a tunnel. The connector knows nothing about Subscriptions, and is connected to only while a subscription wants it. This is what the [local X stream example](examples/local-x-push/README.md) does.
+- Or push: declare a `Source.custom` and send observations to `POST /v1/push/<name>`.
 
-Local acquisition can be necessary for a private network or passkey-based access.
+Either way, the runtime handles matching, processing, and replay as it does for any other source. You may need to acquire the data locally if it lives on a private network or requires a passkey.
 
 **Not built:** multi-tenancy (there is one account and one API token), quotas, cross-account source sharing, internal Cloudflare event sources (R2/D1/Queues Event Subscriptions), publisher-native push, custom model training, and adaptive polling.
 
@@ -505,7 +505,7 @@ All under `/v1`, with `Authorization: Bearer <SUBSCRIPTIONS_API_TOKEN>`. The `Su
 | `GET /v1/events/:id`, `GET /v1/deliveries`, `POST /v1/deliveries/:id/retry` | |
 | `POST /v1/subscriptions/:id/replay`, `GET /v1/replays/:id` | |
 | `PUT /v1/subscriptions/:id/labels/:observation` | Label an observation relevant or not |
-| `GET /v1/sources`, `GET /v1/sources/:id`, `POST /v1/sources/:id/poll` | |
+| `GET /v1/sources`, `GET /v1/sources/:id`, `POST /v1/sources/:id/poll` | List; detail with live `poller` or `connection` state; trigger immediate poll |
 | `POST /v1/push/:name` | Feed a custom source |
 | `GET /v1/observations`, `GET /v1/observations/:id`, `.../content` | |
 | `GET /v1/operators/secret?url=` | The signing secret for a remote operator endpoint |
@@ -519,7 +519,7 @@ All under `/v1`, with `Authorization: Bearer <SUBSCRIPTIONS_API_TOKEN>`. The `Su
 |---|---|---|
 | Where does customer code run? | In the defining Worker | A managed service would need isolation, such as Workers for Platforms or Dynamic Workers |
 | How much of Effect is supported? | Stateless operators process one observation per run | Durable subscription operators handle cross-observation state |
-| One source object or scheduler shards? | One Durable Object per source | `configure`, `stop`, `pollNow`, and `status` leave room for another scheduler implementation |
+| One source object or scheduler shards? | One Durable Object per source | `configure`, `stop`, `pollNow`, `status` (polled) and `listen`, `hangUp`, `connection` (WebSocket) leave room for another scheduler implementation |
 | Emit now or wait for semantic duplicates? | Emit now; attach later evidence | Live subscribers receive updates; destinations do not receive the event again |
 | What is checkpointed? | Completed outputs in the trace stored at run end | Failed-run retries can reuse recorded outputs; there is no write after each step |
 | How long is replay history retained? | Thirty days by default, configurable per subscription | Shared sources retain content for the longest requested period; replay reports missing content |
@@ -529,17 +529,21 @@ Possible isolation components: [Workers for Platforms](https://developers.cloudf
 ## Layout
 
 ```
+docs/
+  index.html          interactive architecture walkthrough (GitHub Pages)
+  architecture.md     runtime ownership, failure handling, and security boundaries
+  business-model.md   shared observation economics, publisher tiers, and monetization
 packages/cf-subscriptions/
   README.md           the usage guide
   src/index.ts        the SDK: Subscription, Plan, Source, Destination, Clef, Clairic, Llm, Subscriptions
   src/worker.ts       Subscriptions.worker, SourceObject, SubscriptionObject, ReplayWorkflow
   src/sdk/            sources, steps, plans and the management client
-  src/runtime/        polling, processing, delivery, replay, API, dashboard
+  src/runtime/        polling, streams, processing, delivery, replay, API, MCP Events (/mcp), dashboard
   test/               the tests described above
 examples/security/    a deployable Worker: the security subscription, a template, a Pi agent
 examples/prediction-market/
                       a bot that trades a James Bond casting market on paper
 examples/no-api/      a web search, a changelog with no feed, a pricing page and a portal, through Browser Run
 examples/local-x-push/
-                      a local Mac Playwright bridge forwarding x.com push notifications to multiple subscribers
+                      x.com push notifications served as a stream from a Mac, which Subscriptions connects to through a tunnel
 ```

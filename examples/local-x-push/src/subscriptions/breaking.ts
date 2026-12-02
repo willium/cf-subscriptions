@@ -1,19 +1,16 @@
 import { Effect, Stream } from "effect";
-import { Clef, Destination, Source, Subscription } from "cf-subscriptions";
-import { X_SOURCE_NAME, type XSignal } from "../signal";
+import { Clef, Destination, Subscription, Where } from "cf-subscriptions";
+import { xNotifications } from "../source";
 
 /**
- * Subscription 1: watches the shared `x-notifications` source for breaking industry posts from a
- * short list of accounts, then asks Clef-flash whether the post actually breaks news.
+ * Subscription 1: reads the bridge's stream for breaking industry posts from a short list of
+ * accounts, then asks Clef-flash whether the post actually breaks news.
  *
  * Notifications from other accounts are dropped at step 0 (`match`) before any model runs.
  */
 export default Subscription.define("x-breaking-news", {
-  stream: Source.custom<XSignal>({
-    name: X_SOURCE_NAME,
-    match: {
-      from: ["@reuters", "@bloomberg", "@deadline", "@variety", "@007"],
-    },
+  stream: xNotifications({
+    where: Where.field("data.handle").in(["@reuters", "@bloomberg", "@deadline", "@variety", "@007"]),
   }).pipe(
     Subscription.persist({ retention: "30 days" }),
     Subscription.deduplicate(),
@@ -28,7 +25,7 @@ export default Subscription.define("x-breaking-news", {
         handle: obs.data.handle ?? null,
         title: obs.data.title,
         text: obs.data.text,
-        url: obs.url ?? null,
+        url: obs.data.url ?? null,
       }),
     ),
   ),

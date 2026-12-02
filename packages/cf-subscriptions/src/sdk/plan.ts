@@ -119,7 +119,7 @@ export const Where = {
 // ---------------------------------------------------------------------------------------------
 
 const OPS = new Set(["deduplicate", "extract", "filter", "decide", "generate", "map", "changed", "count"]);
-const SOURCE_TYPES = new Set(["web", "rss", "api", "search", "browser", "email", "webhook", "custom"]);
+const SOURCE_TYPES = new Set(["web", "rss", "api", "search", "browser", "websocket", "email", "webhook", "custom"]);
 
 export function validatePlan(input: unknown): Plan {
   const fail = (message: string): never => {
@@ -140,6 +140,10 @@ export function validatePlan(input: unknown): Plan {
     if (type === "web" || type === "rss" || type === "api") {
       if (typeof url !== "string") fail(`sources[${i}] needs a url`);
       assertPublicUrl(url as string);
+    }
+    if (type === "websocket") {
+      if (typeof url !== "string" || !/^wss?:\/\//.test(url)) fail(`sources[${i}] needs a wss:// url`);
+      assertPublicUrl((url as string).replace(/^ws/, "http"));
     }
     if (type === "search" && (typeof decl.spec.config.query !== "string" || !decl.spec.config.query.trim())) fail(`sources[${i}] needs a query`);
     if (type === "browser") {
