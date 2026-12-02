@@ -113,8 +113,6 @@
   }
 
   .text { max-width: 84ch; margin: 0 0 8px; color: var(--ink-2); }
-  .source-summary { margin-top: 16px; }
-  .source-list { padding-left: 1.25em; }
   .text:last-child { margin-bottom: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -133,6 +131,28 @@
   /* ---- Embedded Architecture Figure ---- */
   /* No frame: the tabs and the diagram sit on the page and use its full width. */
   .figure { margin: 0; }
+  .source-map { margin: 24px 0 0; max-width: 840px; }
+  .source-map figcaption { font-size: 15px; font-weight: 600; }
+  .source-map fieldset { display: flex; flex-wrap: wrap; gap: 4px 18px; border: 0; margin: 6px 0 12px; padding: 0; }
+  .source-map label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
+  .source-map input { margin: 0; accent-color: var(--blue); }
+  .source-paths { --branch: 24px; display: grid; grid-template-columns: minmax(0, 2fr) var(--branch) minmax(0, 1fr); align-items: stretch; }
+  .source-step { grid-column: 1; display: grid; grid-template-columns: 8em 1fr; align-items: center; gap: 8px; position: relative; margin: 3px 0; padding: 5px 10px; border: 1px solid var(--border); border-radius: 5px; font-size: 12px; color: var(--ink-2); }
+  .source-step strong { color: var(--ink); }
+  .source-step::after, .delivery-step::before { content: ""; position: absolute; top: 50%; width: var(--branch); border-top: 1px solid #94A3B8; }
+  .source-step::after { left: 100%; }
+  .source-join { grid-column: 2; border-right: 1px solid #94A3B8; }
+  .source-join.first { align-self: end; height: 50%; }
+  .source-join.last { align-self: start; height: 50%; }
+  .delivery-step { grid-column: 3; align-self: center; position: relative; text-align: center; padding: 5px 8px; font-size: 12px; font-weight: 600; border: 1px solid var(--blue-border); border-radius: 5px; background: var(--blue-soft); color: var(--blue); }
+  .delivery-shared { margin-left: var(--branch); }
+  .delivery-step::before { right: 100%; }
+  .delivery-separate, .source-map:has(input[value="separate"]:checked) :is(.source-join, .delivery-shared) { display: none; }
+  .source-map:has(input[value="separate"]:checked) .delivery-separate { display: block; }
+  @media (max-width: 600px) {
+    .source-paths { --branch: 12px; }
+    .source-step { grid-template-columns: 1fr; gap: 0; }
+  }
   .fig-bar { margin: 0 0 12px -10px; }
   .view-tabs {
     display: flex;
@@ -338,13 +358,15 @@
       </div>
       <figcaption class="fig-caption">Orange labels mark the work the proposed service would take on.</figcaption>
     </figure>
-    <p class="source-summary text">That example covers one web page. To watch several kinds of sources, a user must connect each one to the same filters and delivery code, or maintain a separate monitor for each.</p>
-    <ul class="source-list text">
-      <li><strong>Feeds, APIs, and searches.</strong> Parse feed entries, track changed API records, and compare successive search results.</li>
-      <li><strong>Web pages.</strong> Compare page text or run a browser to extract values from a rendered page.</li>
-      <li><strong>WebSockets.</strong> Keep a connection open, reconnect when it drops, and handle repeated messages.</li>
-      <li><strong>Email, webhooks, and custom sources.</strong> Route incoming mail, verify signed requests, and accept records from publishers.</li>
-    </ul>
+    <figure class="source-map" id="source-paths">
+      <figcaption>Many sources, one agent</figcaption>
+      <fieldset>
+        <legend class="sr-only">How the user connects the sources</legend>
+        <label><input type="radio" name="monitor-layout" value="shared" checked> Share filters and delivery</label>
+        <label><input type="radio" name="monitor-layout" value="separate"> Run separate monitors</label>
+      </fieldset>
+      <div class="source-paths"></div>
+    </figure>
   </section>
 
   <section id="architecture" class="sec">
@@ -861,6 +883,38 @@
   // =========================================================================
 
   const gGap = document.getElementById('current-diagram');
+
+  const sourcePaths = document.querySelector('.source-paths');
+  const sources = [
+    ['Feeds', 'Parse RSS or Atom entries'],
+    ['APIs', 'Track changes by record ID'],
+    ['Searches', 'Compare results between searches'],
+    ['Web pages', 'Compare text or render a page'],
+    ['WebSockets', 'Reconnect and remove duplicates'],
+    ['Email', 'Route and parse incoming mail'],
+    ['Webhooks', 'Verify request signatures'],
+    ['Custom sources', 'Accept records from a publisher']
+  ];
+  function pathCell(className, row, text = '') {
+    const cell = document.createElement('div');
+    cell.className = className;
+    cell.style.gridRow = row;
+    cell.textContent = text;
+    sourcePaths.append(cell);
+    return cell;
+  }
+  sources.forEach(([source, work], index) => {
+    const row = index + 1;
+    const step = pathCell('source-step', row);
+    const label = document.createElement('strong');
+    label.textContent = source;
+    step.append(label, document.createTextNode(work));
+    const join = pathCell('source-join', row);
+    if (row === 1) join.classList.add('first');
+    if (row === sources.length) join.classList.add('last');
+    pathCell('delivery-step delivery-separate', row, 'Filter → Send to agent');
+  });
+  pathCell('delivery-step delivery-shared', `1 / span ${sources.length}`, 'Filter → Send to agent');
 
   // The site that every agent polls.
   el('text', { class: 'col-lbl', x: 30, y: 122 }, gGap, 'The source');
