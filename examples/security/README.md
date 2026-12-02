@@ -1,16 +1,16 @@
 # The security example
 
-A deployable Worker built on [`cf-watches`](../../packages/cf-watches): the spec's software-security watch, a template, and an agent for the watch to wake.
+This deployable Worker uses [`cf-subscriptions`](../../packages/cf-subscriptions) to watch software security sources. It includes a subscription, a configurable template, and an agent the subscription can wake.
 
 | File | What it shows |
 |---|---|
-| [`src/index.ts`](src/index.ts) | The whole Worker: `Watches.worker({ watches, templates, operators })` |
-| [`src/watches/security.ts`](src/watches/security.ts) | A code-defined watch over an API, feeds, a page, email, a webhook and a custom source, through Clairic and Clef, to an agent |
-| [`src/watches/monitor.ts`](src/watches/monitor.ts) | A template: deployed once, instantiated with data through the API |
-| [`src/agent.ts`](src/agent.ts) | A Pi Durable harness with the one method a watch calls to hand it work |
+| [`src/index.ts`](src/index.ts) | The whole Worker: `Subscriptions.worker({ subscriptions, templates, operators })` |
+| [`src/subscriptions/security.ts`](src/subscriptions/security.ts) | A code-defined subscription over an API, feeds, a page, email, a webhook and a custom source, through Clairic and Clef, to an agent |
+| [`src/subscriptions/monitor.ts`](src/subscriptions/monitor.ts) | A template: deployed once, instantiated with data through the API |
+| [`src/agent.ts`](src/agent.ts) | A Pi Durable harness with the one method a subscription calls to hand it work |
 | [`src/dependencies.ts`](src/dependencies.ts) | The deterministic check that runs before any decision model |
-| [`scripts/demo.ts`](scripts/demo.ts) | Creates a watch over the API, changes it, and replays history through the change |
-| [`wrangler.jsonc`](wrangler.jsonc) | Every binding Watches uses, with a note on what each is for |
+| [`scripts/demo.ts`](scripts/demo.ts) | Creates a subscription over the API, changes it, and replays history through the change |
+| [`wrangler.jsonc`](wrangler.jsonc) | Every binding Subscriptions uses, with a note on what each is for |
 
 ## How the example works
 
@@ -27,9 +27,9 @@ The prompt asks the agent to assess exposure, propose a fix, and identify tests.
 
 ## Before you deploy
 
-Edit [`src/watches/security.ts`](src/watches/security.ts):
+Edit [`src/subscriptions/security.ts`](src/subscriptions/security.ts):
 
-- `Source.email({ inbox })` is `security@watches.example`. Change it to an address on a domain you have pointed at this Worker with Email Routing, or remove the source.
+- `Source.email({ inbox })` is `security@subscriptions.example`. Change it to an address on a domain you have pointed at this Worker with Email Routing, or remove the source.
 - `Source.custom({ name: "researchers" })` only receives what you push to `/v1/push/researchers`. Remove it if you have nothing to feed it.
 - The dependency list in [`src/dependencies.ts`](src/dependencies.ts) is written out by hand. Replace it with your own.
 
@@ -37,16 +37,16 @@ Edit [`src/watches/security.ts`](src/watches/security.ts):
 
 ```sh
 wrangler login
-wrangler d1 create watches                      # put the database_id it prints in wrangler.jsonc
-wrangler r2 bucket create watches-observations
-wrangler queues create watches-process
-wrangler queues create watches-delivery
-wrangler queues create watches-process-dead
-wrangler vectorize create watches-dedupe --dimensions=1024 --metric=cosine
-wrangler secret put WATCHES_API_TOKEN
-wrangler secret put WATCHES_SIGNING_SECRET
+wrangler d1 create subscriptions                      # put the database_id it prints in wrangler.jsonc
+wrangler r2 bucket create subscriptions-observations
+wrangler queues create subscriptions-process
+wrangler queues create subscriptions-delivery
+wrangler queues create subscriptions-process-dead
+wrangler vectorize create subscriptions-dedupe --dimensions=1024 --metric=cosine
+wrangler secret put SUBSCRIPTIONS_API_TOKEN
+wrangler secret put SUBSCRIPTIONS_SIGNING_SECRET
 wrangler deploy
-curl -X POST https://<worker>/v1/sync -H "Authorization: Bearer $WATCHES_API_TOKEN"
+curl -X POST https://<worker>/v1/sync -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN"
 ```
 
 To verify GitHub webhooks, also `wrangler secret put GITHUB_WEBHOOK_SECRET` and point a repository webhook at `https://<worker>/in/webhook/github`.
@@ -56,17 +56,17 @@ Open `https://<worker>/` and sign in with the API token. The first poll emits th
 ## Try it
 
 ```sh
-# A watch created, changed and replayed at runtime
-WATCHES_URL=https://<worker> WATCHES_API_TOKEN=... bun scripts/demo.ts
+# A subscription created, changed and replayed at runtime
+SUBSCRIPTIONS_URL=https://<worker> SUBSCRIPTIONS_API_TOKEN=... bun scripts/demo.ts
 
 # An instance of the template
 curl -X POST https://<worker>/v1/templates/topic-monitor/instances \
-  -H "Authorization: Bearer $WATCHES_API_TOKEN" -H "content-type: application/json" \
+  -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN" -H "content-type: application/json" \
   -d '{ "name": "cloudflare-launches", "input": { "pages": [], "feeds": ["https://blog.cloudflare.com/rss/"], "question": "Does this announce a new product?" } }'
 
-# Something for the security watch to find
+# Something for the security subscription to find
 curl -X POST https://<worker>/v1/push/researchers \
-  -H "Authorization: Bearer $WATCHES_API_TOKEN" -H "content-type: application/json" \
+  -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN" -H "content-type: application/json" \
   -d '{ "json": { "author": "a-researcher", "text": "New vulnerability: RCE in express before 5.2.1 via crafted query strings" } }'
 ```
 

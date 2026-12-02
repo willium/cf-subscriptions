@@ -1,28 +1,28 @@
 // Test harness: the same Worker with the models scripted. See test/worker.ts.
 {
-  "name": "bond-watches-test",
+  "name": "bond-subscriptions-test",
   "main": "worker.ts",
   "compatibility_date": "2026-11-29",
   "compatibility_flags": ["nodejs_compat"],
-  "d1_databases": [{ "binding": "DB", "database_name": "watches", "database_id": "00000000-0000-0000-0000-000000000000" }],
-  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "watches" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "subscriptions", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "subscriptions" }],
   "queues": {
     "producers": [
-      { "queue": "watches-process", "binding": "PROCESS_QUEUE" },
-      { "queue": "watches-delivery", "binding": "DELIVERY_QUEUE" }
+      { "queue": "subscriptions-process", "binding": "PROCESS_QUEUE" },
+      { "queue": "subscriptions-delivery", "binding": "DELIVERY_QUEUE" }
     ],
     "consumers": [
-      { "queue": "watches-process", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 5 },
-      { "queue": "watches-delivery", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 3 }
+      { "queue": "subscriptions-process", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 5 },
+      { "queue": "subscriptions-delivery", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 3 }
     ]
   },
   "durable_objects": {
     "bindings": [
       { "name": "SOURCE", "class_name": "SourceObject" },
-      { "name": "WATCH", "class_name": "WatchObject" },
+      { "name": "SUBSCRIPTION", "class_name": "SubscriptionObject" },
       { "name": "BondTrader", "class_name": "BondTrader" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "WatchObject", "BondTrader"] }],
-  "vars": { "WATCHES_API_TOKEN": "test-token", "WATCHES_SIGNING_SECRET": "test-signing-secret" }
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "SubscriptionObject", "BondTrader"] }],
+  "vars": { "SUBSCRIPTIONS_API_TOKEN": "test-token", "SUBSCRIPTIONS_SIGNING_SECRET": "test-signing-secret" }
 }

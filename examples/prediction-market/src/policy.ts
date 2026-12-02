@@ -1,9 +1,9 @@
 import type { Quote } from "./exchange";
-import type { CastingSignal } from "./watches/bond";
+import type { CastingSignal } from "./subscriptions/bond";
 
 /**
  * How much the bot believes a signal, and how much it will stake on it. Deliberately plain: the
- * watch has already done the reading, so what is left is arithmetic you can check by hand.
+ * subscription has already done the reading, so what is left is arithmetic you can check by hand.
  */
 export const policy = {
   /** Most the bot will have at risk on any one actor, in dollars. */

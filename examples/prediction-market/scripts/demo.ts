@@ -2,13 +2,13 @@
  * Plays out an announcement against a running Worker, as posts pushed to the `social` source,
  * then prints what the bot did. Real models read the posts, so the outcome is theirs to decide.
  *
- *   WATCHES_URL=https://bond-watches.<you>.workers.dev WATCHES_API_TOKEN=... bun scripts/demo.ts
+ *   SUBSCRIPTIONS_URL=https://bond-subscriptions.<you>.workers.dev SUBSCRIPTIONS_API_TOKEN=... bun scripts/demo.ts
  */
 import { Effect } from "effect";
-import { Watches } from "cf-watches";
+import { Subscriptions } from "cf-subscriptions";
 
-const url = process.env.WATCHES_URL ?? "http://localhost:8787";
-const token = process.env.WATCHES_API_TOKEN ?? "";
+const url = process.env.SUBSCRIPTIONS_URL ?? "http://localhost:8787";
+const token = process.env.SUBSCRIPTIONS_API_TOKEN ?? "";
 
 const posts: ReadonlyArray<readonly [from: string, text: string]> = [
   ["@bondfanblog", "It is happening: Callum Turner set to play James Bond, sources say!"],
@@ -25,9 +25,9 @@ interface Ledger {
 
 const program = Effect.gen(function* () {
   for (const [from, text] of posts) {
-    yield* Watches.push("social", { json: { text }, metadata: { from } });
+    yield* Subscriptions.push("social", { json: { text }, metadata: { from } });
     console.log(`${from}: ${text}`);
-    // Give the watch, and the bot if it is woken, time to finish before the next post.
+    // Give the subscription, and the bot if it is woken, time to finish before the next post.
     yield* Effect.sleep("4 seconds");
   }
 
@@ -45,7 +45,7 @@ const program = Effect.gen(function* () {
   console.log(`\nEvery run, including the posts that did not wake the bot and why: ${url}/`);
 });
 
-Effect.runPromise(program.pipe(Effect.provide(Watches.client({ url, token })))).catch((error) => {
+Effect.runPromise(program.pipe(Effect.provide(Subscriptions.client({ url, token })))).catch((error) => {
   console.error(error);
   process.exit(1);
 });

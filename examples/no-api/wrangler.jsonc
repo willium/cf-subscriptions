@@ -1,7 +1,7 @@
-// Watches on things with no API, built from Cloudflare's Web Search API and Browser Run.
+// Subscriptions on things with no API, built from Cloudflare's Web Search API and Browser Run.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "watches-no-api",
+  "name": "subscriptions-no-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-29",
   "compatibility_flags": ["nodejs_compat"],
@@ -11,42 +11,42 @@
   // Once a minute: sync definitions after a deploy, repair interrupted work, expire old observations.
   "triggers": { "crons": ["* * * * *"] },
 
-  "d1_databases": [{ "binding": "DB", "database_name": "watches-no-api" }],
-  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "watches-no-api" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "subscriptions-no-api" }],
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "subscriptions-no-api" }],
   "queues": {
     "producers": [
-      { "queue": "watches-no-api-process", "binding": "PROCESS_QUEUE" },
-      { "queue": "watches-no-api-delivery", "binding": "DELIVERY_QUEUE" }
+      { "queue": "subscriptions-no-api-process", "binding": "PROCESS_QUEUE" },
+      { "queue": "subscriptions-no-api-delivery", "binding": "DELIVERY_QUEUE" }
     ],
     "consumers": [
-      { "queue": "watches-no-api-process", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 5 },
-      { "queue": "watches-no-api-delivery", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 10 }
+      { "queue": "subscriptions-no-api-process", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 5 },
+      { "queue": "subscriptions-no-api-delivery", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 10 }
     ]
   },
   "durable_objects": {
     "bindings": [
       { "name": "SOURCE", "class_name": "SourceObject" },
-      { "name": "WATCH", "class_name": "WatchObject" }
+      { "name": "SUBSCRIPTION", "class_name": "SubscriptionObject" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "WatchObject"] }],
-  "workflows": [{ "name": "watches-no-api-replay", "binding": "REPLAY", "class_name": "ReplayWorkflow" }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SourceObject", "SubscriptionObject"] }],
+  "workflows": [{ "name": "subscriptions-no-api-replay", "binding": "REPLAY", "class_name": "ReplayWorkflow" }],
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
 
   // Workers AI for Clef and Clairic, and the Web Search API, which is reached through the same
   // binding as `env.AI.websearch()`. Searches are billed to AI Gateway credits at the provider's
-  // list price and logged in the gateway named by WATCHES_AI_GATEWAY (or "default").
+  // list price and logged in the gateway named by SUBSCRIPTIONS_AI_GATEWAY (or "default").
   "ai": { "binding": "AI" },
 
   // Browser Run: the `json` Quick Action for the changelog, and `script()` for the pricing page.
   // Neither works in local dev without `"remote": true`.
   "browser": { "binding": "BROWSER" },
 
-  "vars": { "WATCHES_AI_GATEWAY": "default" }
+  "vars": { "SUBSCRIPTIONS_AI_GATEWAY": "default" }
 
   // Secrets, set with `wrangler secret put`:
-  //   WATCHES_API_TOKEN       bearer token for the API and dashboard
-  //   WATCHES_SIGNING_SECRET  root secret for signing outbound webhooks
-  //   PARTNER_PORTAL_EMAIL    \ only for the logged-in portal watch in src/watches/portal.ts
-  //   PARTNER_PORTAL_PASSWORD /
+  //   SUBSCRIPTIONS_API_TOKEN       bearer token for the API and dashboard
+  //   SUBSCRIPTIONS_SIGNING_SECRET  root secret for signing outbound webhooks
+  //   PARTNER_PORTAL_EMAIL          \ only for the logged-in portal subscription in src/subscriptions/portal.ts
+  //   PARTNER_PORTAL_PASSWORD       /
 }

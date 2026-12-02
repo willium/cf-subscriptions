@@ -1,12 +1,11 @@
 # The prediction market example
 
-A prediction market example built on [`cf-watches`](../../packages/cf-watches).
-It asks who will be announced as the next James Bond.
+This [`cf-subscriptions`](../../packages/cf-subscriptions) example watches for news about the next James Bond and trades on a paper exchange.
 
 | Part | Responsibility |
 |---|---|
 | Sources | Read trade press, franchise news, and pushed social posts |
-| Watch | Emit after an official announcement or reports from two trusted outlets |
+| Subscription | Emit after an official announcement or reports from two trusted outlets |
 | Bot | Compare the signal with a price and existing position |
 | Paper exchange | Simulate orders; no real trades occur |
 
@@ -14,7 +13,7 @@ The bot spends nothing while nothing is happening. Clef-flash takes a cheap firs
 
 | File | What it shows |
 |---|---|
-| [`src/watches/bond.ts`](src/watches/bond.ts) | The watch: four sources, then Clef-flash, Clairic, an outlet check and a count of distinct outlets |
+| [`src/subscriptions/bond.ts`](src/subscriptions/bond.ts) | The subscription: four sources, then Clef-flash, Clairic, an outlet check and a count of distinct outlets |
 | [`src/trader.ts`](src/trader.ts) | The bot: a Durable Object that turns a signal into a trade, or a recorded reason not to make one |
 | [`src/policy.ts`](src/policy.ts) | How much the bot believes a signal and how much it stakes on it. Plain arithmetic. |
 | [`src/exchange.ts`](src/exchange.ts) | The exchange interface, and the paper exchange used in its place |
@@ -22,9 +21,9 @@ The bot spends nothing while nothing is happening. Clef-flash takes a cheap firs
 | [`test/bot.test.ts`](test/bot.test.ts) | The announcement played out with scripted models |
 | [`scripts/demo.ts`](scripts/demo.ts) | The same announcement, pushed to a running Worker with real models |
 
-## The watch
+## The subscription
 
-From [`src/watches/bond.ts`](src/watches/bond.ts). Four sources go in. A `CastingSignal` comes out only when an actor has been announced, or reported by two outlets the bot trusts:
+From [`src/subscriptions/bond.ts`](src/subscriptions/bond.ts). Four sources go in. A `CastingSignal` comes out only when an actor has been announced, or reported by two outlets the bot trusts:
 
 ```ts
 const sources: ReadonlyArray<SourceStream> = [
@@ -39,10 +38,10 @@ const sources: ReadonlyArray<SourceStream> = [
   Source.custom<{ text: string }>({ name: "social", match: { contains: ["Bond", "007"] } }),
 ];
 
-export default Watch.define("next-james-bond", {
+export default Subscription.define("next-james-bond", {
   stream: Stream.mergeAll(sources, { concurrency: "unbounded" }).pipe(
-    Watch.persist({ retention: "90 days" }),
-    Watch.deduplicate(),
+    Subscription.persist({ retention: "90 days" }),
+    Subscription.deduplicate(),
 
     // A cheap first look, so Clairic only reads stories about casting Bond.
     Stream.filterEffect(Clef.matches("Is this about which actor will play James Bond next?", { model: "clef-flash", threshold: 0.6, label: "about-bond-casting" })),
@@ -51,21 +50,21 @@ export default Watch.define("next-james-bond", {
     Stream.mapEffect(Clairic.extract(CastingNews)),
 
     // Deterministic from here on. Rumours, denials, stories that name nobody and untrusted outlets stop here.
-    Stream.mapEffect(Watch.step("trusted-report-of-an-actor", attribute)),
+    Stream.mapEffect(Subscription.step("trusted-report-of-an-actor", attribute)),
     Stream.filter((report): report is Report => report !== false),
 
-    // How many different outlets have reported this actor recently. Kept in the watch's Durable Object.
-    Watch.count({ name: "outlets", key: (report: Report) => nameKey(report.actor), distinct: (report) => report.outlet, within: "48 hours" }),
+    // How many different outlets have reported this actor recently. Kept in the subscription's Durable Object.
+    Subscription.count({ name: "outlets", key: (report: Report) => nameKey(report.actor), distinct: (report) => report.outlet, within: "48 hours" }),
 
     // Official, or corroborated. One outlet's exclusive is not enough to trade on.
-    Stream.filterEffect(Watch.step("official-or-corroborated", ({ value, count }) => Effect.succeed(value.official || count >= 2))),
+    Stream.filterEffect(Subscription.step("official-or-corroborated", ({ value, count }) => Effect.succeed(value.official || count >= 2))),
 
     Stream.map(({ value, count }): CastingSignal => ({
       actor: value.actor, official: value.official, outlets: count, outlet: value.outlet, headline: value.headline, url: value.url,
     })),
   ),
 
-  // The bot is this Worker's own Durable Object. Watches hands it the signal and moves on.
+  // The bot is this Worker's own Durable Object. Subscriptions hands it the signal and moves on.
   destinations: [Destination.agent({ binding: "BondTrader", name: "next-james-bond" })],
 });
 ```
@@ -95,7 +94,7 @@ const officialOutlets = new Set(["007"]);
 const trustedOutlets = new Set(["deadline", "variety", "hollywoodreporter", "thewrap", "reuters", "apnews", "bbc", "guardian", "theguardian", "empire", "puck"]);
 
 const attribute = (news: CastingNews) =>
-  Effect.map(Watch.observation, (observation): Report | false => {
+  Effect.map(Subscription.observation, (observation): Report | false => {
     if (!news.actor || (news.claim !== "announced" && news.claim !== "reported")) return false;
     const outlet = outletOf(observation);
     if (!officialOutlets.has(outlet) && !trustedOutlets.has(outlet)) return false;
@@ -130,11 +129,11 @@ export const plan = (signal: CastingSignal, quote: Quote | undefined, held: { re
 };
 ```
 
-From [`src/trader.ts`](src/trader.ts). Watches calls `onWatchEvent` on the bot's Durable Object for each signal:
+From [`src/trader.ts`](src/trader.ts). Subscriptions calls `onSubscriptionEvent` on the bot's Durable Object for each signal:
 
 ```ts
 export class BondTrader extends DurableObject<Env> {
-  async onWatchEvent(event: WatchEvent<CastingSignal>): Promise<TradeDecision> {
+  async onSubscriptionEvent(event: SubscriptionEvent<CastingSignal>): Promise<TradeDecision> {
     // One event at a time, so two signals cannot both read the same position while one waits on the exchange.
     return this.ctx.blockConcurrencyWhile(async () => {
       // A retried delivery gets the decision already made.
@@ -154,7 +153,7 @@ export class BondTrader extends DurableObject<Env> {
 }
 ```
 
-Whatever `onWatchEvent` returns is kept on the event's delivery record, so the dashboard shows each decision next to the run that caused it.
+The event's delivery record keeps the result of `onSubscriptionEvent`, so the dashboard can show each decision alongside the run that triggered it.
 
 | Signal | Belief | Most it will have at risk on that actor |
 |---|---|---|
@@ -191,11 +190,11 @@ export interface Exchange {
 }
 ```
 
-Social posts arrive through a custom source, because Watches does not wrap X. Something you run follows the accounts you care about and pushes each post with the account's handle as `metadata.from`:
+Social posts arrive through a custom source, because Subscriptions does not wrap X. Something you run follows the accounts you care about and pushes each post with the account's handle as `metadata.from`:
 
 ```sh
 curl -X POST https://<worker>/v1/push/social \
-  -H "Authorization: Bearer $WATCHES_API_TOKEN" -H "content-type: application/json" \
+  -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN" -H "content-type: application/json" \
   -d '{ "json": { "text": "Callum Turner is James Bond." }, "metadata": { "from": "@007" }, "itemKey": "post-1" }'
 ```
 
@@ -205,14 +204,14 @@ That connector is also how the bot gets news faster than the one-minute feed pol
 
 ```sh
 wrangler login
-wrangler d1 create bond-watches                     # put the database_id it prints in wrangler.jsonc
-wrangler r2 bucket create bond-watches-observations
-wrangler queues create bond-watches-process
-wrangler queues create bond-watches-delivery
-wrangler secret put WATCHES_API_TOKEN
-wrangler secret put WATCHES_SIGNING_SECRET
+wrangler d1 create bond-subscriptions                     # put the database_id it prints in wrangler.jsonc
+wrangler r2 bucket create bond-subscriptions-observations
+wrangler queues create bond-subscriptions-process
+wrangler queues create bond-subscriptions-delivery
+wrangler secret put SUBSCRIPTIONS_API_TOKEN
+wrangler secret put SUBSCRIPTIONS_SIGNING_SECRET
 wrangler deploy
-curl -X POST https://<worker>/v1/sync -H "Authorization: Bearer $WATCHES_API_TOKEN"
+curl -X POST https://<worker>/v1/sync -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN"
 ```
 
 The `bond-` prefix lets you use the same account as the security example.
@@ -220,9 +219,9 @@ The `bond-` prefix lets you use the same account as the security example.
 ## Try it
 
 ```sh
-pnpm test                                                                  # scripted models, no account needed
-WATCHES_URL=https://<worker> WATCHES_API_TOKEN=... bun scripts/demo.ts     # real models
-curl https://<worker>/bot/ledger -H "Authorization: Bearer $WATCHES_API_TOKEN"
+pnpm test                                                                            # scripted models, no account needed
+SUBSCRIPTIONS_URL=https://<worker> SUBSCRIPTIONS_API_TOKEN=... bun scripts/demo.ts   # real models
+curl https://<worker>/bot/ledger -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN"
 ```
 
 | Test input | Expected behavior |
@@ -236,7 +235,7 @@ curl https://<worker>/bot/ledger -H "Authorization: Bearer $WATCHES_API_TOKEN"
 The demo replaces scripted inference with real model calls.
 It tests whether Clef and Clairic interpret the same inputs consistently.
 
-Before relying on a change to the threshold or the trusted outlets, replay the last few weeks through it: `Watches.replay("next-james-bond", { version })` reports what it would have emitted, without waking the bot.
+Before relying on a change to the threshold or the trusted outlets, replay the last few weeks through it: `Subscriptions.replay("next-james-bond", { version })` reports what it would have emitted, without waking the bot.
 
 ## Status
 

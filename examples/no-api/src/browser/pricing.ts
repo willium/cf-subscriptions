@@ -1,4 +1,4 @@
-import type { BrowserScriptContext } from "cf-watches";
+import type { BrowserScriptContext } from "cf-subscriptions";
 
 /**
  * Reads a pricing page the way a person would, so the result is comparable from one run to the

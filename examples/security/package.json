@@ -14,7 +14,7 @@
     "@earendil-works/pi-durable": "~1.6.1",
     "@earendil-works/pi-schema": "~1.6.1",
     "agents": "^0.34.1",
-    "cf-watches": "workspace:*",
+    "cf-subscriptions": "workspace:*",
     "effect": "^4.1.7"
   },
   "devDependencies": {

@@ -1,26 +1,26 @@
 # Architecture
 
-One Worker runs the prototype. Durable Objects keep source and watch state; queues separate processing from delivery retries.
+The prototype runs in one Worker. Durable Objects hold source and subscription state, and queues keep processing separate from delivery retries.
 
 ## Data flow and ownership
 
 | Stage | Cloudflare component | Stored state or output | Code |
 |---|---|---|---|
-| Acquire | Worker handlers and source Durable Objects | Cursors, fingerprints, backoff, and a source outbox | [Polling](../packages/cf-watches/src/runtime/poll.ts) |
-| Store | R2 and D1 | Raw content and observation records | [Observations](../packages/cf-watches/src/runtime/observations.ts) |
-| Process | Queue consumer and Effect steps | Run traces, events, and delivery records | [Processing](../packages/cf-watches/src/runtime/process.ts) |
-| Accumulate | Watch Durable Object | Deduplication, counters, and comparisons | [Watch state](../packages/cf-watches/src/runtime/watch-object.ts) |
-| Deliver | Worker and delivery queue | Receipts, retries, and dead deliveries | [Delivery](../packages/cf-watches/src/runtime/deliver.ts) |
-| Replay | Workflows | Results for retained observations; no delivery | [Replay](../packages/cf-watches/src/runtime/replay.ts) |
-| Maintain | Cron Triggers | Registration, overdue work repair, and retention cleanup | [Runtime](../packages/cf-watches/src/runtime/runtime.ts) |
+| Acquire | Worker handlers and source Durable Objects | Cursors, fingerprints, backoff, and a source outbox | [Polling](../packages/cf-subscriptions/src/runtime/poll.ts) |
+| Store | R2 and D1 | Raw content and observation records | [Observations](../packages/cf-subscriptions/src/runtime/observations.ts) |
+| Process | Queue consumer and Effect steps | Run traces, events, and delivery records | [Processing](../packages/cf-subscriptions/src/runtime/process.ts) |
+| Accumulate | Subscription Durable Object | Deduplication, counters, and comparisons | [Subscription state](../packages/cf-subscriptions/src/runtime/subscription-object.ts) |
+| Deliver | Worker and delivery queue | Receipts, retries, and dead deliveries | [Delivery](../packages/cf-subscriptions/src/runtime/deliver.ts) |
+| Replay | Workflows | Results for retained observations; no delivery | [Replay](../packages/cf-subscriptions/src/runtime/replay.ts) |
+| Maintain | Cron Triggers | Registration, overdue work repair, and retention cleanup | [Runtime](../packages/cf-subscriptions/src/runtime/runtime.ts) |
 
 ## Execution rules
 
 - **Shared sources:** identical sources share acquisition within one deployment. The shortest requested interval controls polling.
-- **Separate rules:** watches can share a source and apply different filters.
-- **One observation per run:** ordinary stream state lasts one run. Durable steps retain state across observations.
+- **Separate rules:** subscriptions can share a source without sharing filters.
+- **One observation per run:** ordinary stream state ends with the run. Durable steps keep state across observations.
 - **Explicit evidence:** events refer to their input observations. Traces record processing steps and outcomes.
-- **No guaranteed arrival order:** `Watch.changed` protects newer values from older observations. `Watch.scan` uses processing order.
+- **No guaranteed arrival order:** `Subscription.changed` protects newer values from older observations. `Subscription.scan` uses processing order.
 - **Replay without action:** replay records results but never delivers to destinations.
 
 ## Failure handling
@@ -53,5 +53,6 @@ Stable IDs prevent duplicate records. Delivery is still at-least-once, so receiv
 - Cost per observation, model step, and delivered event.
 - Scale and isolation across customer accounts.
 - Detection and delivery targets under source or destination failures.
+- Native internal event integration (Cloudflare Queues Event Subscriptions, D1 change data capture, Basin Pipelines) and publisher-native push.
 
-[Tests](../packages/cf-watches/test) · [API sketch](../packages/cf-watches/README.md) · [Overview](../README.md)
+[Tests](../packages/cf-subscriptions/test) · [API reference](../packages/cf-subscriptions/README.md) · [Overview](../README.md)

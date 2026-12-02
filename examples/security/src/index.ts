@@ -1,14 +1,14 @@
 import { Effect } from "effect";
-import { Watches } from "cf-watches/worker";
-import { topicMonitor } from "./watches/monitor";
-import security from "./watches/security";
+import { Subscriptions } from "cf-subscriptions/worker";
+import { topicMonitor } from "./subscriptions/monitor";
+import security from "./subscriptions/security";
 
 /**
- * The whole Worker. Watches defined in code are registered on deploy; watches defined as plans
+ * The whole Worker. Subscriptions defined in code are registered on deploy; subscriptions defined as plans
  * are created through the API at any time and run in the same place.
  */
-export default Watches.worker({
-  watches: [security],
+export default Subscriptions.worker({
+  subscriptions: [security],
   templates: [topicMonitor],
 
   // Functions that a plan stored in the database can call by name.
@@ -17,5 +17,5 @@ export default Watches.worker({
   },
 });
 
-export { ReplayWorkflow, SourceObject, WatchObject } from "cf-watches/worker";
+export { ReplayWorkflow, SourceObject, SubscriptionObject } from "cf-subscriptions/worker";
 export { SecurityAgent } from "./agent";

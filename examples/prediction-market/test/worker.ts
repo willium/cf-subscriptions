@@ -1,6 +1,6 @@
-import { Watches } from "cf-watches/worker";
+import { Subscriptions } from "cf-subscriptions/worker";
 import { withLedger } from "../src/ledger";
-import bond from "../src/watches/bond";
+import bond from "../src/subscriptions/bond";
 
 /** Stands in for Workers AI: Clef-flash and Clairic answer from keywords in the text. */
 export const calls: Array<{ model: string; text: string }> = [];
@@ -21,6 +21,6 @@ async function ai(model: string, input: Record<string, unknown>): Promise<unknow
   };
 }
 
-export default withLedger(Watches.worker({ watches: [bond], ai: () => ai }));
-export { ReplayWorkflow, SourceObject, WatchObject } from "cf-watches/worker";
+export default withLedger(Subscriptions.worker({ subscriptions: [bond], ai: () => ai }));
+export { ReplayWorkflow, SourceObject, SubscriptionObject } from "cf-subscriptions/worker";
 export { BondTrader } from "../src/trader";

@@ -1,9 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
-import type { WatchEvent } from "cf-watches";
+import type { SubscriptionEvent } from "cf-subscriptions";
 import { type Exchange, PaperExchange } from "./exchange";
 import { nameKey } from "./names";
 import { plan } from "./policy";
-import type { CastingSignal } from "./watches/bond";
+import type { CastingSignal } from "./subscriptions/bond";
 
 export interface TradeDecision {
   readonly eventId: string;
@@ -20,7 +20,7 @@ export interface TradeDecision {
  * The bot. One Durable Object per market, so its positions and decisions live in one place and
  * its events are handled one at a time.
  *
- * It is not part of Watches. The watch decides that something happened; this decides what that
+ * It is not part of Subscriptions. The subscription decides that something happened; this decides what that
  * is worth, and records why, for every event, whether it traded or not.
  */
 export class BondTrader extends DurableObject<Env> {
@@ -38,13 +38,13 @@ export class BondTrader extends DurableObject<Env> {
   }
 
   /**
-   * Called by Watches for each event. The event id is the idempotency key: a retried delivery gets
+   * Called by Subscriptions for each event. The event id is the idempotency key: a retried delivery gets
    * the decision already made, and the order id derived from it cannot fill twice.
    *
    * `blockConcurrencyWhile` keeps two events from reading the same position while one of them waits
    * on the exchange, which with a real exchange is a network call.
    */
-  async onWatchEvent(event: WatchEvent<CastingSignal>): Promise<TradeDecision> {
+  async onSubscriptionEvent(event: SubscriptionEvent<CastingSignal>): Promise<TradeDecision> {
     return this.ctx.blockConcurrencyWhile(async () => {
       const known = this.decision(event.id);
       if (known) return known;

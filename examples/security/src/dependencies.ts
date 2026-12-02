@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { Vulnerability } from "./watches/security";
+import type { Vulnerability } from "./subscriptions/security";
 
 /**
  * A deterministic check, run before any decision model is asked anything. In a real project

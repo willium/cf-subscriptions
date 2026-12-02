@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "cf-watches": "workspace:*",
+    "cf-subscriptions": "workspace:*",
     "effect": "^4.1.7"
   },
   "devDependencies": {
