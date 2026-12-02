@@ -8,7 +8,7 @@ importers:
 
   .: {}
 
-  examples/local-x-push:
+  examples/local-x-stream:
     dependencies:
       cf-subscriptions:
         specifier: workspace:*

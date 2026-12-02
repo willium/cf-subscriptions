@@ -21,7 +21,7 @@ An agent or application should spend nothing on reasoning while there is nothing
 | Security investigation | [Security example](examples/security/README.md) |
 | Corroborated news and action | [Prediction market example](examples/prediction-market/README.md) |
 | Pages and authenticated portals | [No-API example](examples/no-api/README.md) |
-| Subscribing to a stream on a machine you own (`x.com` notifications) | [Local X stream example](examples/local-x-push/README.md) |
+| Subscribing to a stream on a machine you own (`x.com` notifications) | [Local X stream example](examples/local-x-stream/README.md) |
 | Runtime ownership and code map | [Architecture](docs/architecture.md) |
 | Shared observation, publisher monetization & buyers | [Business model](docs/business-model.md) |
 | Detailed API examples and configuration | [Library reference](packages/cf-subscriptions/README.md) |
@@ -446,7 +446,7 @@ Everything below "tested" runs in the real Workers runtime ([workerd](https://gi
 
 **External connectors:** services such as X, OAuth-protected mailboxes, or a browser using local cookies may need a separate connector, on a machine of yours. There are two ways to bring what it sees in.
 
-- Serve it as a stream and let Subscriptions subscribe: declare `Source.websocket({ url })`, and expose the connector through a tunnel. The connector knows nothing about Subscriptions, and is connected to only while a subscription wants it. This is what the [local X stream example](examples/local-x-push/README.md) does.
+- Serve it as a stream and let Subscriptions subscribe: declare `Source.websocket({ url })`, and expose the connector through a tunnel. The connector knows nothing about Subscriptions, and is connected to only while a subscription wants it. This is what the [local X stream example](examples/local-x-stream/README.md) does.
 - Or push: declare a `Source.custom` and send observations to `POST /v1/push/<name>`.
 
 Either way the runtime applies matching, processing, and replay as it does for other sources. Local acquisition can be necessary for a private network or passkey-based access.
@@ -544,6 +544,6 @@ examples/security/    a deployable Worker: the security subscription, a template
 examples/prediction-market/
                       a bot that trades a James Bond casting market on paper
 examples/no-api/      a web search, a changelog with no feed, a pricing page and a portal, through Browser Run
-examples/local-x-push/
+examples/local-x-stream/
                       x.com push notifications served as a stream from a Mac, which Subscriptions connects to through a tunnel
 ```
