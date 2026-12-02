@@ -1,0 +1,26 @@
+{
+  "name": "cf-subscriptions",
+  "version": "0.1.0",
+  "description": "Cloudflare Subscriptions: make the world outside a program a native input to its execution.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "wrangler types && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "effect": "^4.1.7",
+    "fast-xml-parser": "^5.12.1",
+    "hono": "^4.13.23",
+    "postal-mime": "^4.2.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.169.1"
+  }
+}

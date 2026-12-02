@@ -17,13 +17,13 @@ async function call<T = any>(method: string, path: string, body?: unknown): Prom
 
 const ledger = () => call<{ decisions: Array<any>; positions: Array<any> }>("GET", "/bot/ledger");
 
-/** Pushes a post as the given account and waits for the watch, and the bot if it was woken, to finish with it. */
+/** Pushes a post as the given account and waits for the subscription, and the bot if it was woken, to finish with it. */
 async function post(from: string, text: string, itemKey?: string) {
   const before = (await ledger()).decisions.length;
   const { observationIds } = await call("POST", "/v1/push/social", { json: { text }, metadata: { from }, itemKey });
   const run = await vi.waitFor(
     async () => {
-      const { runs } = await call("GET", "/v1/watches/next-james-bond/runs");
+      const { runs } = await call("GET", "/v1/subscriptions/next-james-bond/runs");
       const found = runs.find((r: any) => r.observation_id === observationIds[0] && r.status !== "running");
       expect(found).toBeDefined();
       return found;
@@ -66,7 +66,7 @@ it("trades on a corroborated report, adds on the official announcement, and reco
   // The franchise announces it. Belief 0.97: the rest of the limit.
   expect(await post("@007", "Callum Turner is James Bond.")).toMatchObject({ status: "emitted" });
 
-  // The same words again, as a repost: a new item, but the watch has seen this content.
+  // The same words again, as a repost: a new item, but the subscription has seen this content.
   const repost = await post("@007", "Callum Turner is James Bond.", "repost-1");
   expect(repost.status).toBe("filtered");
   expect(repost.reason).toMatch(/^deduplicate/);
@@ -84,18 +84,18 @@ it("trades on a corroborated report, adds on the official announcement, and reco
   expect(positions).toEqual([{ outcome: "callumturner", contracts: 1388, cost: expect.closeTo(249.84, 5) }]);
 });
 
-it("returns the same decision when Watches retries a delivery", async () => {
+it("returns the same decision when Subscriptions retries a delivery", async () => {
   const trader = env.BondTrader.getByName("retry-test") as DurableObjectStub<BondTrader>;
   const event = {
     id: "evt_retry",
-    watchId: "w",
-    watchVersion: 1,
+    subscriptionId: "s",
+    subscriptionVersion: 1,
     createdAt: new Date().toISOString(),
     observationIds: ["obs_1"],
     data: { actor: "Jacob Elordi", official: true, outlets: 1, outlet: "007", headline: "Jacob Elordi is James Bond." },
   };
-  const first = await trader.onWatchEvent(event);
-  const again = await trader.onWatchEvent(event);
+  const first = await trader.onSubscriptionEvent(event);
+  const again = await trader.onSubscriptionEvent(event);
   expect(again).toEqual(first);
   expect(first).toMatchObject({ action: "buy", contracts: 2083, price: 0.12 });
   expect((await trader.ledger()).positions).toEqual([{ outcome: "jacobelordi", contracts: 2083, cost: expect.closeTo(249.96, 5) }]);
@@ -103,10 +103,10 @@ it("returns the same decision when Watches retries a delivery", async () => {
 
 it("does not trade on an actor the market does not list", async () => {
   const trader = env.BondTrader.getByName("unlisted-test") as DurableObjectStub<BondTrader>;
-  const decision = await trader.onWatchEvent({
+  const decision = await trader.onSubscriptionEvent({
     id: "evt_unlisted",
-    watchId: "w",
-    watchVersion: 1,
+    subscriptionId: "s",
+    subscriptionVersion: 1,
     createdAt: new Date().toISOString(),
     observationIds: ["obs_2"],
     data: { actor: "Tom Holland", official: true, outlets: 1, outlet: "007", headline: "Tom Holland is James Bond." },

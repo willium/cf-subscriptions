@@ -9,7 +9,7 @@
     "typecheck": "wrangler types && tsc --noEmit"
   },
   "dependencies": {
-    "cf-watches": "workspace:*",
+    "cf-subscriptions": "workspace:*",
     "effect": "^4.1.7"
   },
   "devDependencies": {
