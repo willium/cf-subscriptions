@@ -155,9 +155,17 @@
     text-align: center;
     color: var(--ink-3);
   }
-  .subscription-flow h3 { margin: 0 0 5px; font-size: 14px; }
-  .subscription-flow p { margin: 0; font-size: 13px; color: var(--ink-2); }
+  .subscription-flow h3 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .subscription-flow h3 svg { flex: none; }
+  .subscription-flow dl { margin: 0; }
+  .subscription-flow dt, .subscription-flow label { font-size: 12px; font-weight: 600; }
+  .subscription-flow dd { margin: 1px 0 7px; font-size: 12px; color: var(--ink-2); }
+  .subscription-flow dd:last-child { margin-bottom: 0; }
   .subscription-flow code { overflow-wrap: anywhere; }
+  .subscription-flow li:nth-child(2) { border-color: var(--cf-border); }
+  .subscription-flow select { display: block; width: 100%; margin: 4px 0 10px; padding: 5px 8px; font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+  .event-preview { margin: 8px 0 0; border-top: 1px solid var(--border); padding-top: 7px; font-size: 12px; }
+  .subscription-flow .params { display: block; margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border); font: 12px var(--mono); color: var(--ink-3); }
   @media (max-width: 700px) {
     .subscription-flow { grid-template-columns: 1fr; gap: 22px; }
     .subscription-flow li + li::before { content: "↓"; left: 16px; top: -22px; width: auto; transform: none; }
@@ -373,13 +381,38 @@
       <button id="publishers-tab" class="vtab" role="tab" aria-controls="publisher-view" aria-selected="false" data-view="publish">Publishers</button>
     </div>
     <div id="user-view" role="tabpanel" aria-labelledby="users-tab">
-        <p class="text">Make one call to <code>subscribe()</code> to watch for price changes.</p>
-        <ol class="subscription-flow" aria-label="What you supply when you subscribe">
-          <li><h3>Choose your sources</h3><p>Acme’s pricing page and product feed.</p></li>
-          <li><h3>Describe the event</h3><p>Match price drops. Extract the plan name, old price, and new price.</p></li>
-          <li><h3>Set your destination</h3><p>Send each match to your webhook.</p><code>POST /hooks/price-drops</code></li>
-        </ol>
-      </div>
+      <p class="text">Call <code>subscribe()</code> once to create <code>price-drops</code>.</p>
+      <ol class="subscription-flow" aria-label="Configuration for the price-drops subscription">
+        <li>
+          <h3>Sources</h3><span class="params">publishers[]</span>
+          <dl>
+            <dt>Web page · every 15 min</dt><dd><code>https://acme.example/pricing</code></dd>
+            <dt>RSS feed · every hour</dt><dd><code>https://acme.example/products.xml</code></dd>
+            <dt>WebSocket · on message</dt><dd><code>wss://acme.example/prices</code></dd>
+          </dl>
+        </li>
+        <li>
+          <h3>Event rules</h3><span class="params">change[]</span>
+          <dl>
+            <dt>Extract</dt><dd><code>plan: string</code><br><code>oldPrice: number</code><br><code>newPrice: number</code></dd>
+            <dt>Filter</dt><dd><code>newPrice &lt; oldPrice</code></dd>
+          </dl>
+        </li>
+        <li>
+          <h3>Destination</h3><span class="params">invoke</span>
+          <label for="delivery-target">Harness or endpoint</label>
+          <select id="delivery-target">
+            <option value="mcp">Claude Code · MCP Events</option>
+            <option value="agent">Cloudflare Agent · RPC</option>
+            <option value="webhook">Webhook · HTTPS</option>
+          </select>
+          <dl id="target-config" aria-live="polite">
+            <dt>MCP stream</dt><dd><code>Destination.mcp("price-drops")</code></dd>
+          </dl>
+          <p class="event-preview">Sample event<br><code>{ plan: "Pro", oldPrice: 29, newPrice: 19 }</code></p>
+        </li>
+      </ol>
+    </div>
     <div id="publisher-view" role="tabpanel" aria-labelledby="publishers-tab" hidden>
       <figure class="figure">
         <div class="svg-wrap">
@@ -909,6 +942,27 @@
   // =========================================================================
 
   const gGap = document.getElementById('current-diagram');
+
+  const userCards = document.querySelectorAll('.subscription-flow h3');
+  for (const [i, symbol] of ['rss', 'shield', 'agent'].entries()) {
+    const tile = document.createElementNS(NS, 'svg');
+    for (const attr of ['width', 'height']) tile.setAttribute(attr, 24);
+    tile.setAttribute('aria-hidden', 'true');
+    icon(tile, symbol, 0, 0, i === 1 ? '#FFF2E5' : '#F0F6FF', i === 1 ? '#C44D00' : '#0051C3');
+    userCards[i].prepend(tile);
+  }
+  const target = document.getElementById('delivery-target');
+  const targetConfig = document.getElementById('target-config');
+  const destinationExamples = {
+    mcp: ['MCP stream', 'Destination.mcp("price-drops")'],
+    agent: ['Agent binding', 'Destination.agent("PricingAgent")'],
+    webhook: ['HTTPS endpoint', 'Destination.webhook("https://alerts.example/hooks/price-drops")']
+  };
+  target.addEventListener('change', () => {
+    const [label, config] = destinationExamples[target.value];
+    targetConfig.querySelector('dt').textContent = label;
+    targetConfig.querySelector('code').textContent = config;
+  });
 
   // The site that every agent polls.
   el('text', { class: 'col-lbl', x: 30, y: 122 }, gGap, 'Sources');
