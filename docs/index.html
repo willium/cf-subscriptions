@@ -381,7 +381,7 @@
       <button id="publishers-tab" class="vtab" role="tab" aria-controls="publisher-view" aria-selected="false" data-view="publish">Publishers</button>
     </div>
     <div id="user-view" role="tabpanel" aria-labelledby="users-tab">
-      <p class="text">Call <code>subscribe()</code> once to create <code>price-drops</code>.</p>
+      <p class="text">Create the <code>price-drops</code> subscription with one call to <code>env.SUBSCRIPTIONS.create()</code>.</p>
       <ol class="subscription-flow" aria-label="Configuration for the price-drops subscription">
         <li>
           <h3>Sources</h3><span class="params">publishers[]</span>
@@ -451,7 +451,7 @@
     <div class="api-example" role="tabpanel" id="mcp-consumer" aria-labelledby="mcp-consumer-tab">
       <div class="panel">
         <h3>Create the <code>pricing-intel</code> subscription</h3>
-        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.subscribe</span>({
+        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.create</span>({
   name: <span class="str">"pricing-intel"</span>,
 
   <span class="cm">// The sources to read.</span>
@@ -497,7 +497,7 @@
     <div class="api-example" role="tabpanel" id="worker-consumer" aria-labelledby="worker-consumer-tab" hidden>
       <div class="panel">
         <h3>Create the <code>security-triage</code> subscription</h3>
-        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.subscribe</span>({
+        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.create</span>({
   name: <span class="str">"security-triage"</span>,
 
   <span class="cm">// The sources to read.</span>
@@ -535,7 +535,7 @@
     <div class="api-example" role="tabpanel" id="effect-consumer" aria-labelledby="effect-consumer-tab" hidden>
       <div class="panel">
         <h3>Create the <code>policy-monitor</code> subscription</h3>
-        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.subscribe</span>({
+        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.create</span>({
   name: <span class="str">"policy-monitor"</span>,
 
   <span class="cm">// The sources to read.</span>
