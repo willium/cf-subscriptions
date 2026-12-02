@@ -446,7 +446,7 @@
     <div class="view-tabs" role="tablist" aria-label="Subscription and consumer examples">
       <button class="vtab active" id="mcp-consumer-tab" role="tab" aria-controls="mcp-consumer" aria-selected="true" tabindex="0">External agent · MCP Events</button>
       <button class="vtab" id="worker-consumer-tab" role="tab" aria-controls="worker-consumer" aria-selected="false" tabindex="-1">Cloudflare agent · RPC</button>
-      <button class="vtab" id="effect-consumer-tab" role="tab" aria-controls="effect-consumer" aria-selected="false" tabindex="-1">Terminal script · Effect SDK</button>
+      <button class="vtab" id="effect-consumer-tab" role="tab" aria-controls="effect-consumer" aria-selected="false" tabindex="-1">TypeScript · Effect SDK</button>
     </div>
     <div class="api-example" role="tabpanel" id="mcp-consumer" aria-labelledby="mcp-consumer-tab">
       <div class="panel">
@@ -556,14 +556,14 @@
 });</code></pre>
       </div>
       <div class="panel">
-        <h3>Read events in a terminal</h3>
-        <p>The <a href="https://effect.website/">Effect</a> SDK reads saved <code>policy-monitor</code> events, then prints each new event as it arrives.</p>
+        <h3>Subscribe to events in TypeScript</h3>
+        <p>The <a href="https://effect.website/">Effect</a> client returns a stream for <code>policy-monitor</code>. Running the stream logs saved events first, then new events as they arrive.</p>
         <pre class="code-block"><code><span class="kw">import</span> { Console, Effect, Stream } <span class="kw">from</span> <span class="str">"effect"</span>;
 <span class="kw">import</span> { Subscriptions } <span class="kw">from</span> <span class="str">"cf-subscriptions"</span>;
 
 <span class="kw">const</span> client = <span class="fn">Subscriptions.client</span>({
-  url: process.env.SUBSCRIPTIONS_URL,
-  token: process.env.SUBSCRIPTIONS_API_TOKEN
+  url: process.env.SUBSCRIPTIONS_URL!,
+  token: process.env.SUBSCRIPTIONS_API_TOKEN!
 });
 
 <span class="kw">const</span> updates = <span class="fn">Subscriptions.events</span>(<span class="str">"policy-monitor"</span>);
