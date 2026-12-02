@@ -223,17 +223,15 @@
   #diagram a:hover .card-mcp { stroke: var(--violet); }
 
   /* ---- Tables & Code Blocks ---- */
-  .grid-2 {
+  .api-example {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
     margin-top: 12px;
     align-items: start;
   }
-  .stack { display: grid; gap: 16px; }
-  .examples .view-tabs { margin: 0 0 2px; }
-  .examples .vtab { font-family: var(--mono); font-size: 11.5px; }
-  .grid-2 > *, .stack > * { min-width: 0; }
+  .api-example[hidden] { display: none; }
+  .api-example > * { min-width: 0; }
   .panel {
     border: 1px solid var(--border);
     border-radius: 6px;
@@ -284,7 +282,7 @@
   }
 
   @media (max-width: 820px) {
-    .grid-2 { grid-template-columns: 1fr; }
+    .api-example { grid-template-columns: 1fr; }
     .topbar-inner, .doc, .footer { padding-left: 16px; padding-right: 16px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -364,39 +362,15 @@
 
   <section id="api" class="sec">
     <h2 class="sec-title">Proposed API</h2>
-    <div class="grid-2">
-      <div class="panel examples">
-        <h3>Create a subscription</h3>
-        <p>Each tab is one subscription from the diagram.</p>
-        <div class="view-tabs" role="tablist" aria-label="Example subscriptions">
-          <button class="vtab active" role="tab" aria-selected="true" data-example="security-triage">security-triage</button>
-          <button class="vtab" role="tab" aria-selected="false" data-example="pricing-intel">pricing-intel</button>
-          <button class="vtab" role="tab" aria-selected="false" data-example="policy-monitor">policy-monitor</button>
-        </div>
-        <pre class="code-block" data-example="security-triage"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.subscribe</span>({
-  name: <span class="str">"security-triage"</span>,
-
-  <span class="cm">// The sources to read.</span>
-  publishers: [
-    <span class="fn">Publisher.websocket</span>({ url: <span class="str">"wss://feeds.example/cve"</span> }),
-    <span class="fn">Publisher.api</span>({ url: <span class="str">"https://api.github.com/advisories"</span> })
-  ],
-
-  <span class="cm">// The filter steps. A change that passes is an event.</span>
-  change: [
-    <span class="fn">Step.match</span>({ contains: [<span class="str">"CVE-"</span>, <span class="str">"RCE"</span>, <span class="str">"zero-day"</span>] }),
-    <span class="fn">Step.deduplicate</span>({ semantic: <span class="kw">true</span> }),
-    <span class="fn">Step.extract</span>(Vulnerability),
-    <span class="fn">Step.filter</span>(<span class="fn">Clef.matches</span>(<span class="str">"Does this affect us?"</span>))
-  ],
-
-  <span class="cm">// The destinations for each event.</span>
-  invoke: [
-    <span class="fn">Destination.agent</span>(<span class="str">"SecurityAgent"</span>),
-    <span class="fn">Destination.workflow</span>(<span class="str">"triage"</span>)
-  ]
-});</code></pre>
-        <pre class="code-block" data-example="pricing-intel" hidden><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.subscribe</span>({
+    <div class="view-tabs" role="tablist" aria-label="Subscription and consumer examples">
+      <button class="vtab active" id="mcp-consumer-tab" role="tab" aria-controls="mcp-consumer" aria-selected="true" tabindex="0">External agent · MCP Events</button>
+      <button class="vtab" id="worker-consumer-tab" role="tab" aria-controls="worker-consumer" aria-selected="false" tabindex="-1">Cloudflare agent · RPC</button>
+      <button class="vtab" id="effect-consumer-tab" role="tab" aria-controls="effect-consumer" aria-selected="false" tabindex="-1">Terminal script · Effect SDK</button>
+    </div>
+    <div class="api-example" role="tabpanel" id="mcp-consumer" aria-labelledby="mcp-consumer-tab">
+      <div class="panel">
+        <h3>Create the <code>pricing-intel</code> subscription</h3>
+        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.subscribe</span>({
   name: <span class="str">"pricing-intel"</span>,
 
   <span class="cm">// The sources to read.</span>
@@ -419,7 +393,68 @@
   <span class="cm">// The destination for each event.</span>
   invoke: <span class="fn">Destination.mcp</span>(<span class="str">"pricing-intel"</span>)
 });</code></pre>
-        <pre class="code-block" data-example="policy-monitor" hidden><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.subscribe</span>({
+      </div>
+      <div class="panel">
+        <h3>Receive events outside Cloudflare via MCP</h3>
+        <p>Claude Code connects to <code>/mcp</code> and requests the <code>pricing-intel</code> stream using <a href="https://modelcontextprotocol.io/extensions/events/overview">MCP Events</a>.</p>
+        <pre class="code-block"><code><span class="cm">// Subscribe one time.</span>
+{
+  <span class="str">"method"</span>: <span class="str">"events/stream"</span>,
+  <span class="str">"params"</span>: { <span class="str">"name"</span>: <span class="str">"pricing-intel"</span> }
+}
+
+<span class="cm">// Cloudflare sends each event.</span>
+{
+  <span class="str">"method"</span>: <span class="str">"notifications/events/event"</span>,
+  <span class="str">"params"</span>: {
+    <span class="str">"eventId"</span>: <span class="str">"evt_01J9X4Q"</span>,
+    <span class="str">"data"</span>: { <span class="str">"vendor"</span>: <span class="str">"Acme"</span>, <span class="str">"newPrice"</span>: <span class="num">0.11</span> }
+  }
+}</code></pre>
+      </div>
+    </div>
+    <div class="api-example" role="tabpanel" id="worker-consumer" aria-labelledby="worker-consumer-tab" hidden>
+      <div class="panel">
+        <h3>Create the <code>security-triage</code> subscription</h3>
+        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.subscribe</span>({
+  name: <span class="str">"security-triage"</span>,
+
+  <span class="cm">// The sources to read.</span>
+  publishers: [
+    <span class="fn">Publisher.websocket</span>({ url: <span class="str">"wss://feeds.example/cve"</span> }),
+    <span class="fn">Publisher.api</span>({ url: <span class="str">"https://api.github.com/advisories"</span> })
+  ],
+
+  <span class="cm">// The filter steps. A change that passes is an event.</span>
+  change: [
+    <span class="fn">Step.match</span>({ contains: [<span class="str">"CVE-"</span>, <span class="str">"RCE"</span>, <span class="str">"zero-day"</span>] }),
+    <span class="fn">Step.deduplicate</span>({ semantic: <span class="kw">true</span> }),
+    <span class="fn">Step.extract</span>(Vulnerability),
+    <span class="fn">Step.filter</span>(<span class="fn">Clef.matches</span>(<span class="str">"Does this affect us?"</span>))
+  ],
+
+  <span class="cm">// The destinations for each event.</span>
+  invoke: [
+    <span class="fn">Destination.agent</span>(<span class="str">"SecurityAgent"</span>),
+    <span class="fn">Destination.workflow</span>(<span class="str">"triage"</span>)
+  ]
+});</code></pre>
+      </div>
+      <div class="panel">
+        <h3>Receive events in a Durable Object</h3>
+        <p>Cloudflare calls <code>SecurityAgent.onSubscriptionEvent</code> through RPC when an event passes the <code>security-triage</code> filters.</p>
+        <pre class="code-block"><code><span class="kw">export class</span> <span class="fn">SecurityAgent</span> <span class="kw">extends</span> DurableObject {
+  <span class="kw">async</span> <span class="fn">onSubscriptionEvent</span>(event, { prompt }) {
+    <span class="cm">// event.id is the same for a repeated delivery.</span>
+    <span class="kw">return this</span>.harness.<span class="fn">submit</span>(prompt, { operationId: event.id });
+  }
+}</code></pre>
+      </div>
+    </div>
+    <div class="api-example" role="tabpanel" id="effect-consumer" aria-labelledby="effect-consumer-tab" hidden>
+      <div class="panel">
+        <h3>Create the <code>policy-monitor</code> subscription</h3>
+        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.subscribe</span>({
   name: <span class="str">"policy-monitor"</span>,
 
   <span class="cm">// The sources to read.</span>
@@ -439,12 +474,10 @@
   invoke: <span class="fn">Destination.stream</span>(<span class="str">"dashboard"</span>)
 });</code></pre>
       </div>
-
-      <div class="stack">
-        <div class="panel" id="effect-consumer">
-          <h3>Read subscription events in a script</h3>
-          <p>Print each update from <code>policy-monitor</code> in a terminal. The SDK reads saved events, then waits for new ones on the same <a href="https://effect.website/">Effect</a> stream.</p>
-          <pre class="code-block"><code><span class="kw">import</span> { Console, Effect, Stream } <span class="kw">from</span> <span class="str">"effect"</span>;
+      <div class="panel">
+        <h3>Read events in a terminal</h3>
+        <p>The <a href="https://effect.website/">Effect</a> SDK reads saved <code>policy-monitor</code> events, then prints each new event as it arrives.</p>
+        <pre class="code-block"><code><span class="kw">import</span> { Console, Effect, Stream } <span class="kw">from</span> <span class="str">"effect"</span>;
 <span class="kw">import</span> { Subscriptions } <span class="kw">from</span> <span class="str">"cf-subscriptions"</span>;
 
 <span class="kw">const</span> client = <span class="fn">Subscriptions.client</span>({
@@ -459,37 +492,6 @@
   ),
   <span class="fn">Effect.provide</span>(client)
 ));</code></pre>
-        </div>
-
-        <div class="panel">
-          <h3>Get events outside Cloudflare</h3>
-          <p>An agent connects to <code>/mcp</code> with <a href="https://modelcontextprotocol.io/extensions/events/overview">MCP Events</a>. Claude Code on a laptop is an example.</p>
-          <pre class="code-block"><code><span class="cm">// Subscribe one time.</span>
-{
-  <span class="str">"method"</span>: <span class="str">"events/stream"</span>,
-  <span class="str">"params"</span>: { <span class="str">"name"</span>: <span class="str">"pricing-intel"</span> }
-}
-
-<span class="cm">// Cloudflare sends each event.</span>
-{
-  <span class="str">"method"</span>: <span class="str">"notifications/events/event"</span>,
-  <span class="str">"params"</span>: {
-    <span class="str">"eventId"</span>: <span class="str">"evt_01J9X4Q"</span>,
-    <span class="str">"data"</span>: { <span class="str">"vendor"</span>: <span class="str">"Acme"</span>, <span class="str">"newPrice"</span>: <span class="num">0.11</span> }
-  }
-}</code></pre>
-        </div>
-
-        <div class="panel">
-          <h3>Get events on Cloudflare</h3>
-          <p>Cloudflare calls this method on your Durable Object for each event.</p>
-          <pre class="code-block"><code><span class="kw">export class</span> <span class="fn">SecurityAgent</span> <span class="kw">extends</span> DurableObject {
-  <span class="kw">async</span> <span class="fn">onSubscriptionEvent</span>(event, { prompt }) {
-    <span class="cm">// event.id is the same for a repeated delivery.</span>
-    <span class="kw">return this</span>.harness.<span class="fn">submit</span>(prompt, { operationId: event.id });
-  }
-}</code></pre>
-        </div>
       </div>
     </div>
   </section>
@@ -1046,17 +1048,37 @@
   }
 
   tabBtns.forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
-  // Example tabs in the API section.
-  const exBtns = [...document.querySelectorAll('.examples .vtab')];
-  const exCode = [...document.querySelectorAll('.examples pre')];
-  exBtns.forEach(b => b.addEventListener('click', () => {
-    for (const x of exBtns) {
-      const on = x === b;
-      x.classList.toggle('active', on);
-      x.setAttribute('aria-selected', String(on));
+  const apiTabs = [...document.querySelectorAll('#api [role="tab"]')];
+  function showExample(tab) {
+    for (const item of apiTabs) {
+      const selected = item === tab;
+      item.classList.toggle('active', selected);
+      item.setAttribute('aria-selected', String(selected));
+      item.tabIndex = selected ? 0 : -1;
+      document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
     }
-    for (const c of exCode) c.hidden = c.dataset.example !== b.dataset.example;
-  }));
+  }
+  apiTabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => showExample(tab));
+    tab.addEventListener('keydown', event => {
+      const next = { ArrowLeft: (index + apiTabs.length - 1) % apiTabs.length,
+        ArrowRight: (index + 1) % apiTabs.length, Home: 0, End: apiTabs.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      showExample(apiTabs[next]);
+      apiTabs[next].focus();
+    });
+  });
+
+  function openLinkedExample() {
+    const tab = apiTabs.find(item => '#' + item.getAttribute('aria-controls') === location.hash);
+    if (tab) {
+      showExample(tab);
+      document.getElementById('api').scrollIntoView();
+    }
+  }
+  window.addEventListener('hashchange', openLinkedExample);
+  openLinkedExample();
 
   const qView = new URLSearchParams(location.search).get('view');
   setView(Object.hasOwn(VIEWS, qView) ? qView : 'full');
