@@ -156,14 +156,14 @@
   .vtab:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 
   .svg-wrap { overflow-x: auto; }
-  #diagram {
+  .svg-wrap > svg {
     display: block;
     width: 100%;
     min-width: 820px;
     height: auto;
     user-select: none;
   }
-  #diagram text { font-family: var(--sans); }
+  .svg-wrap text { font-family: var(--sans); }
   .fig-caption {
     padding: 10px 0 0;
     font-size: 12.5px;
@@ -327,13 +327,23 @@
     <p class="text">A standardized approach to web subscriptions would also alleviate the burden of redundant crawls and give publishers a channel to distribute changes directly, control access, and monetize information for agentic consumers.</p>
   </section>
 
+  <section id="current-state" class="sec">
+    <h2 class="sec-title">Current state</h2>
+    <p class="text">When agents watch the same site independently, each one polls for updates and checks what changed.</p>
+    <figure class="figure">
+      <div class="svg-wrap">
+        <svg id="current-diagram" viewBox="12 96 1040 350" role="group" aria-label="Independent polling by 100 agents"></svg>
+      </div>
+      <figcaption class="fig-caption">The orange labels show which parts the proposed service would handle.</figcaption>
+    </figure>
+  </section>
+
   <section id="architecture" class="sec">
     <h2 class="sec-title">Proposed Architecture</h2>
     <figure class="figure">
       <div class="fig-bar">
         <div class="view-tabs" role="tablist" aria-label="Parts of the diagram">
           <button class="vtab active" role="tab" aria-selected="true" data-view="full">Full system</button>
-          <button class="vtab" role="tab" aria-selected="false" data-view="gap">Without Subscriptions</button>
           <button class="vtab" role="tab" aria-selected="false" data-view="publish">Publishers</button>
           <button class="vtab" role="tab" aria-selected="false" data-view="narrow">Storage and filters</button>
           <button class="vtab" role="tab" aria-selected="false" data-view="mcp">Destinations</button>
@@ -818,10 +828,10 @@
   for (const y of [75, 149, 297, 425, 511]) el('circle', { cx: 806, cy: y, r: 2.4, fill: '#C44D00' }, gStrip);
 
   // =========================================================================
-  // VIEW 2: WITHOUT SUBSCRIPTIONS, EACH USER BUILDS EVERY PART
+  // CURRENT STATE: EACH USER RUNS A SEPARATE MONITOR
   // =========================================================================
 
-  const gGap = el('g', { id: 'scene-gap', class: 'scene-layer scene-hidden' }, svg);
+  const gGap = document.getElementById('current-diagram');
 
   // The site that every agent polls.
   el('text', { class: 'col-lbl', x: 30, y: 122 }, gGap, 'The source');
@@ -879,12 +889,8 @@
   el('text', { class: 't-s', x: 876, y: 322 }, gGap, '100 users build');
   el('text', { class: 't-s', x: 876, y: 337 }, gGap, 'the 12 parts 100 times.');
 
-  const sum = box(gGap, 30, 462, 1000, 60, 'card-cf');
-  el('text', { class: 't-h', x: 18, y: 25 }, sum, 'With Subscriptions, the user makes one API call. Cloudflare runs the 12 parts for all users.');
-  el('text', { class: 't-s', x: 18, y: 43 }, sum, 'Cloudflare sends 288 requests each day to the site, or 0 when the site pushes.');
-
   // =========================================================================
-  // VIEW 3: HOW A PUBLISHER ADDS A SITE AS A SOURCE (PROPOSED)
+  // HOW A PUBLISHER ADDS A SITE AS A SOURCE (PROPOSED)
   // =========================================================================
 
   const gPub = el('g', { id: 'scene-pub', class: 'scene-layer scene-hidden' }, svg);
@@ -987,8 +993,7 @@
 
   const ALL = ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq', 'g-store', 'g-sub', 'g-dest', 'g-strip'];
   const VIEWS = {
-    full: { scene: 'arch', focus: ALL, note: 'Events move from sources on the left to destinations on the right. The user creates each subscription. Cloudflare runs it.' },
-    gap: { scene: 'gap', focus: [], note: 'Without Subscriptions, each user builds and runs 12 parts. The orange label is the Cloudflare product that does the part.' },
+    full: { scene: 'arch', focus: ALL, note: 'Events move from sources on the left to destinations on the right. For the 100 agents above, one shared poll every five minutes would mean 288 requests per day. Publisher push would eliminate polling.' },
     publish: { scene: 'pub', focus: [], note: 'A publisher adds a site as a source and sets a rule for each path. Cloudflare applies the rules to each subscriber.' },
     narrow: { scene: 'arch', focus: ['g-store', 'g-sub', 'g-strip'], note: 'Cloudflare stores each event and queues it for filtering. Follow each line from left to right. In policy-monitor, the event stops at the first rule. Only events that pass all steps reach a destination.' },
     mcp: { scene: 'arch', focus: ['g-sub', 'g-dest', 'g-strip'], note: 'An agent on Cloudflare gets each event through RPC. An agent outside Cloudflare gets each event through MCP.' }
@@ -1006,9 +1011,9 @@
       b.classList.toggle('active', on);
       b.setAttribute('aria-selected', String(on));
     });
-    for (const [name, layer] of Object.entries({ arch: gArch, gap: gGap, pub: gPub })) layer.classList.toggle('scene-hidden', v.scene !== name);
+    for (const [name, layer] of Object.entries({ arch: gArch, pub: gPub })) layer.classList.toggle('scene-hidden', v.scene !== name);
     // Each scene has its own height, so a short scene leaves no empty band on the page.
-    svg.setAttribute('viewBox', { arch: '12 -40 1040 692', gap: '12 96 1040 440', pub: '12 62 1040 518' }[v.scene]);
+    svg.setAttribute('viewBox', { arch: '12 -40 1040 692', pub: '12 62 1040 518' }[v.scene]);
     if (v.scene === 'arch') {
       for (const id of ALL) document.getElementById(id).classList.toggle('muted', !v.focus.includes(id));
     }
@@ -1028,7 +1033,8 @@
   }));
 
   const qView = new URLSearchParams(location.search).get('view');
-  setView(VIEWS[qView] ? qView : 'full');
+  setView(Object.hasOwn(VIEWS, qView) ? qView : 'full');
+  if (qView === 'gap' && !location.hash) document.getElementById('current-state').scrollIntoView();
 })();
 </script>
 </body>
