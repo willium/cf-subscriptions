@@ -1,12 +1,13 @@
 import { verifySignature } from "../core/sign";
-import { hex, hmacSha256, safeEqual, sha256 } from "../core/util";
+import { hex, hmacSha256, nowIso, safeEqual, sha256, UserError } from "../core/util";
 import { binding, log, type SubscriptionsEnv } from "./env";
-import { recordObservation } from "./observations";
+import { type NewObservation, recordObservation } from "./observations";
 import { EMAIL, parseEmail } from "./parse";
+import { sourceId } from "./registry";
 import { migrate } from "./schema";
 import type { SourceRow } from "./store";
 
-/** Push ingestion: webhooks, email, and custom sources. */
+/** Push ingestion: webhooks, email, and streams. */
 
 const MAX_WEBHOOK_BYTES = 1_000_000;
 /** Request headers worth keeping as metadata. Never credentials. */
@@ -117,31 +118,47 @@ export interface PushedObservation {
   readonly metadata?: Record<string, unknown>;
 }
 
-/**
- * `POST /v1/push/<name>`. How anything outside Cloudflare feeds a custom source: a connector
- * for some service's API, a browser on your own machine, a script. The subscription does not know
- * the difference between this and a source Subscriptions polls itself.
- */
-export async function receivePush(env: SubscriptionsEnv, name: string, input: PushedObservation): Promise<Response> {
-  const sources = await sourcesNamed(env, "custom", "name", name);
-  if (sources.length === 0) return Response.json({ error: `No subscription consumes a custom source named "${name}"` }, { status: 404 });
+const STREAM_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
 
+/**
+ * The stream behind `Source.custom({ name })`, created if this is the first anyone has heard of
+ * it. A stream belongs to neither side: a publisher can write before anything subscribes, and a
+ * subscription can name a stream nothing has written to yet. Its id depends only on its name.
+ */
+export async function ensureStream(env: SubscriptionsEnv, name: string): Promise<{ id: string; name: string }> {
+  if (!STREAM_NAME.test(name)) throw new UserError("Invalid stream name: use letters, digits, dots, dashes and underscores");
+  await migrate(env.DB);
+  const id = await sourceId({ type: "custom", config: { name } });
+  // Idle until a subscription consumes it. What is published meanwhile is retained for replay.
+  await env.DB.prepare("INSERT INTO sources (id, type, config, status, created_at) VALUES (?, 'custom', ?, 'idle', ?) ON CONFLICT (id) DO NOTHING")
+    .bind(id, JSON.stringify({ name }), nowIso())
+    .run();
+  return { id, name };
+}
+
+/** One published record as an observation of its stream. */
+export async function toObservation(streamId: string, input: PushedObservation): Promise<NewObservation> {
+  if (typeof input !== "object" || input === null) throw new UserError("A record is a JSON object with body or json");
   const isJson = input.json !== undefined;
   const body = isJson ? JSON.stringify(input.json) : input.body;
-  if (typeof body !== "string" || body === "") return Response.json({ error: "Provide body or json" }, { status: 400 });
+  if (typeof body !== "string" || body === "") throw new UserError("Provide body or json");
+  return {
+    sourceId: streamId,
+    itemKey: input.itemKey ?? (await sha256(body)),
+    contentType: input.contentType ?? (isJson ? "application/json" : "text/plain"),
+    body,
+    url: input.url,
+    publishedAt: input.publishedAt,
+    metadata: input.metadata,
+  };
+}
 
-  const accepted: Array<string> = [];
-  for (const source of sources) {
-    const { id } = await recordObservation(env, {
-      sourceId: source.id,
-      itemKey: input.itemKey ?? (await sha256(body)),
-      contentType: input.contentType ?? (isJson ? "application/json" : "text/plain"),
-      body,
-      url: input.url,
-      publishedAt: input.publishedAt,
-      metadata: input.metadata,
-    });
-    accepted.push(id);
-  }
-  return Response.json({ observationIds: accepted }, { status: 202 });
+/**
+ * `POST /v1/streams/<name>`: one record, request and response. A producer with more than one
+ * thing to say holds a publisher socket instead (`SourceObject`); both end up here.
+ */
+export async function receivePush(env: SubscriptionsEnv, name: string, input: PushedObservation): Promise<Response> {
+  const stream = await ensureStream(env, name);
+  const { id } = await recordObservation(env, await toObservation(stream.id, input));
+  return Response.json({ observationIds: [id] }, { status: 202 });
 }

@@ -142,9 +142,9 @@ export const Subscriptions = {
   label: (subscription: string, observationId: string, relevant: boolean): Call<unknown> =>
     call("PUT", `/v1/subscriptions/${encodeURIComponent(subscription)}/labels/${encodeURIComponent(observationId)}`, { relevant }),
 
-  /** Feeds a `Source.custom` by name. */
+  /** Writes one record to a stream, which `Source.custom` reads by name. To keep writing, hold a `Publisher` instead. */
   push: (name: string, observation: PushedObservation): Call<{ observationIds: ReadonlyArray<string> }> =>
-    call("POST", `/v1/push/${encodeURIComponent(name)}`, observation),
+    call("POST", `/v1/streams/${encodeURIComponent(name)}`, observation),
 
   /** The secret a remote operator endpoint verifies Subscriptions' requests with. One per origin. */
   operatorSecret: (url: string): Call<{ origin: string; secret: string }> => call("GET", `/v1/operators/secret?url=${encodeURIComponent(url)}`),

@@ -5,9 +5,9 @@ import type { DestinationSpec, QueueMessage } from "../core/types";
 import { canonical, errorMessage, nowIso, safeEqual, stableId, UserError } from "../core/util";
 import { attemptDelivery, RESERVED_BINDINGS, webhookSecret } from "./deliver";
 import type { SubscriptionsEnv } from "./env";
-import { type PushedObservation, receivePush, receiveWebhook } from "./ingest";
+import { ensureStream, type PushedObservation, receivePush, receiveWebhook } from "./ingest";
 import { hydrate } from "./observations";
-import { deleteSubscription, instantiate, savePlan, setStatus, sync } from "./registry";
+import { deleteSubscription, instantiate, savePlan, setStatus, sourceId, sync } from "./registry";
 import { createReplay, getReplay, type ReplayRequest, type ReplayRow, runReplay } from "./replay";
 import type { Runtime } from "./runtime";
 import { migrate } from "./schema";
@@ -38,6 +38,16 @@ function limitOf(value: string | undefined, fallback = 50, max = 200): number {
 export function token(request: Request): string {
   const header = request.headers.get("authorization") ?? "";
   if (header.toLowerCase().startsWith("bearer ")) return header.slice(7).trim();
+  // A WebSocket opened by a browser, or by Node, cannot set headers. It offers the token as a subprotocol instead.
+  const offered = (request.headers.get("sec-websocket-protocol") ?? "").split(",").map((p) => p.trim());
+  const bearer = offered.find((p) => p.startsWith("bearer."));
+  if (bearer) {
+    try {
+      return atob(bearer.slice(7).replace(/-/g, "+").replace(/_/g, "/"));
+    } catch {
+      return "";
+    }
+  }
   const cookie = /(?:^|;\s*)subscriptions_token=([^;]+)/.exec(request.headers.get("cookie") ?? "");
   return cookie ? decodeURIComponent(cookie[1]!) : "";
 }
@@ -302,7 +312,44 @@ export function api(makeRuntime: (env: SubscriptionsEnv) => Runtime): Hono<Conte
     return c.json(await c.env.SOURCE.getByName(source.id).pollNow());
   });
 
-  app.post("/v1/push/:name", async (c) => receivePush(c.env, c.req.param("name"), await c.req.json<PushedObservation>()));
+  // -- streams ------------------------------------------------------------------------------
+
+  // A stream is what `Source.custom({ name })` reads: a named, retained log that anything holding
+  // a token can write to. It exists from the first time either side names it.
+
+  app.get("/v1/streams", async (c) => {
+    const rows = await c.env.DB.prepare(
+      `SELECT s.id, json_extract(s.config, '$.name') AS name, s.status, s.last_observed_at, s.created_at,
+              (SELECT COUNT(*) FROM subscription_sources ss JOIN subscriptions sub ON sub.id = ss.subscription_id AND sub.status = 'active' WHERE ss.source_id = s.id) AS subscriptions,
+              (SELECT COUNT(*) FROM observations o WHERE o.source_id = s.id) AS observations
+       FROM sources s WHERE s.type = 'custom' ORDER BY s.created_at`,
+    ).all();
+    return c.json({ streams: rows.results });
+  });
+
+  app.get("/v1/streams/:name", async (c) => {
+    const name = c.req.param("name");
+    if (c.req.header("upgrade")?.toLowerCase() === "websocket") {
+      // To publish. The stream's Durable Object holds the socket, so an idle publisher hibernates.
+      const stream = await ensureStream(c.env, name);
+      const url = new URL(c.req.url);
+      url.searchParams.set("stream", stream.id);
+      return c.env.SOURCE.getByName(stream.id).fetch(new Request(url, c.req.raw));
+    }
+    const id = await sourceId({ type: "custom", config: { name } });
+    const source = await c.env.DB.prepare("SELECT * FROM sources WHERE id = ?").bind(id).first<SourceRow>();
+    if (!source) throw new UserError(`No stream "${name}"`, 404);
+    const [subscriptions, publishers] = await Promise.all([
+      c.env.DB.prepare("SELECT sub.id, sub.name, sub.status FROM subscription_sources ss JOIN subscriptions sub ON sub.id = ss.subscription_id WHERE ss.source_id = ?").bind(id).all(),
+      c.env.SOURCE.getByName(id).publishers(),
+    ]);
+    return c.json({ id, name, status: source.status, lastObservedAt: source.last_observed_at, createdAt: source.created_at, publishers, subscriptions: subscriptions.results });
+  });
+
+  const publishOnce = async (c: { env: SubscriptionsEnv; req: { param(name: "name"): string; json<T>(): Promise<T> } }) =>
+    receivePush(c.env, c.req.param("name"), await c.req.json<PushedObservation>());
+  app.post("/v1/streams/:name", publishOnce);
+  app.post("/v1/push/:name", publishOnce);
 
   app.get("/v1/observations", async (c) => {
     const source = c.req.query("source");

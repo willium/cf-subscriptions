@@ -24,6 +24,7 @@ An agent or application should spend nothing on reasoning while there is nothing
 | Subscribing to a stream on a machine you own (`x.com` notifications) | [Local X stream example](examples/local-x-stream/README.md) |
 | Runtime ownership and code map | [Architecture](docs/architecture.md) |
 | Shared observation, publisher monetization & buyers | [Business model](docs/business-model.md) |
+| RSS, WebSub, Yahoo Pipes, and what is actually new | [Prior art](docs/prior-art.md) |
 | Detailed API examples and configuration | [Library reference](packages/cf-subscriptions/README.md) |
 
 The library, `cf-subscriptions`, runs the prototype in one Worker.
@@ -130,7 +131,7 @@ See [Business model](docs/business-model.md) for the publisher-side economics, a
 ### Product boundaries in this prototype
 
 - Sources are generic: pages, feeds, APIs, search, browsers, streams served over a WebSocket, email, and webhooks.
-- External connectors push anything the runtime cannot acquire itself (`Source.custom`).
+- External publishers write anything the runtime cannot acquire itself to a named stream (`Source.custom`).
 - The prototype does not wrap services such as X, Gmail, or Slack.
 - Effect is the code interface; any HTTP client can create a JSON plan.
 - Subscriptions owns observation, filtering, extraction, and delivery. The receiving agent, workflow, or application owns subsequent actions.
@@ -447,7 +448,8 @@ Everything below "tested" runs in the real Workers runtime ([workerd](https://gi
 **External connectors:** services such as X, OAuth-protected mailboxes, or a browser using local cookies may need a separate connector, on a machine of yours. There are two ways to bring what it sees in.
 
 - Serve it as a stream and let Subscriptions subscribe: declare `Source.websocket({ url })`, and expose the connector through a tunnel. The connector knows nothing about Subscriptions, and is connected to only while a subscription wants it. This is what the [local X stream example](examples/local-x-stream/README.md) does.
-- Or push: declare a `Source.custom` and send observations to `POST /v1/push/<name>`.
+- Or publish: declare a `Source.custom`, which reads a named stream. Hold a publisher socket open to `/v1/streams/<name>` and write a record per frame (`Publisher.connect`), or send one record with `POST /v1/streams/<name>`. The stream accepts and retains records whether or not anything subscribes yet.
+- Either way, the runtime applies matching, processing, and replay as it does for other sources.
 
 Either way the runtime applies matching, processing, and replay as it does for other sources. Local acquisition can be necessary for a private network or passkey-based access.
 
@@ -506,7 +508,9 @@ All under `/v1`, with `Authorization: Bearer <SUBSCRIPTIONS_API_TOKEN>`. The `Su
 | `POST /v1/subscriptions/:id/replay`, `GET /v1/replays/:id` | |
 | `PUT /v1/subscriptions/:id/labels/:observation` | Label an observation relevant or not |
 | `GET /v1/sources`, `GET /v1/sources/:id`, `POST /v1/sources/:id/poll` | List; detail with live `poller` or `connection` state; trigger immediate poll |
-| `POST /v1/push/:name` | Feed a custom source |
+| `GET /v1/streams`, `GET /v1/streams/:name` | Streams, and one stream's connected publishers and subscriptions |
+| `GET /v1/streams/:name` with a WebSocket upgrade | Publish: a record per frame, each acknowledged once stored |
+| `POST /v1/streams/:name` | Publish one record. `POST /v1/push/:name` is the same thing |
 | `GET /v1/observations`, `GET /v1/observations/:id`, `.../content` | |
 | `GET /v1/operators/secret?url=` | The signing secret for a remote operator endpoint |
 | `POST /v1/sync`, `GET /v1/health` | |
@@ -533,9 +537,10 @@ docs/
   index.html          interactive architecture walkthrough (GitHub Pages)
   architecture.md     runtime ownership, failure handling, and security boundaries
   business-model.md   shared observation economics, publisher tiers, and monetization
+  prior-art.md        RSS, WebSub, Yahoo Pipes, and what is actually new
 packages/cf-subscriptions/
   README.md           the usage guide
-  src/index.ts        the SDK: Subscription, Plan, Source, Destination, Clef, Clairic, Llm, Subscriptions
+  src/index.ts        the SDK: Subscription, Plan, Source, Destination, Clef, Clairic, Llm, Subscriptions, Publisher
   src/worker.ts       Subscriptions.worker, SourceObject, SubscriptionObject, ReplayWorkflow
   src/sdk/            sources, steps, plans and the management client
   src/runtime/        polling, streams, processing, delivery, replay, API, MCP Events (/mcp), dashboard

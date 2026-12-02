@@ -6,7 +6,7 @@ One Worker runs the prototype. Durable Objects keep source and subscription stat
 
 | Stage | Cloudflare component | Stored state or output | Code |
 |---|---|---|---|
-| Acquire | Worker handlers and source Durable Objects | Cursors, fingerprints, backoff, open WebSocket connections (`Source.websocket`), and a source outbox | [SourceObject](../packages/cf-subscriptions/src/runtime/source-object.ts), [Polling](../packages/cf-subscriptions/src/runtime/poll.ts) |
+| Acquire | Worker handlers and source Durable Objects | Cursors, fingerprints, backoff, open WebSocket connections (`Source.websocket`), hibernating publisher sockets (`/v1/streams/<name>`), and a source outbox | [SourceObject](../packages/cf-subscriptions/src/runtime/source-object.ts), [Polling](../packages/cf-subscriptions/src/runtime/poll.ts) |
 | Store | R2 and D1 | Raw content and observation records | [Observations](../packages/cf-subscriptions/src/runtime/observations.ts) |
 | Process | Queue consumer and Effect steps | Run traces, events, and delivery records | [Processing](../packages/cf-subscriptions/src/runtime/process.ts) |
 | Accumulate | Subscription Durable Object | Deduplication, counters, and comparisons | [Subscription state](../packages/cf-subscriptions/src/runtime/subscription-object.ts) |
