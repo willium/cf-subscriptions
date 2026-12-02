@@ -15,7 +15,7 @@ x.com push (Mac Playwright browser)
               └─▶ runtime subscribers   → webhooks, agents, or live WebSocket/SSE
 ```
 
-The Mac is not special. The bridge does not know about Cloudflare, holds no Cloudflare credentials and makes no requests: it accepts a WebSocket and writes messages to it. `Source.websocket` would read a public firehose the same way. Subscriptions owns everything after the connection: retention, deduplication, per-subscriber matching, Clef/Clairic evaluation, replay, and delivery.
+The Mac is not special. The bridge does not know about Cloudflare, holds no Cloudflare credentials and makes no requests: it accepts a WebSocket and writes events to it. `Source.websocket` would read a public firehose the same way. Subscriptions owns everything after the connection: retention, deduplication, per-subscriber matching, Clef/Clairic evaluation, replay, and delivery.
 
 | File | What it shows |
 |---|---|
@@ -26,7 +26,7 @@ The Mac is not special. The bridge does not know about Cloudflare, holds no Clou
 | [`src/index.ts`](src/index.ts) | The Worker: `Subscriptions.worker({ subscriptions, templates })`. Nothing in it receives anything from the Mac |
 | [`bridge/x-push.ts`](bridge/x-push.ts) | The local Mac Playwright script: hooks `window.Notification` and Service Worker `showNotification` on `x.com` |
 | [`bridge/serve.ts`](bridge/serve.ts) | The serving half: a WebSocket endpoint that writes each notification to whoever is connected |
-| [`src/signal.ts`](src/signal.ts) | The shape of a message (`XSignal`) and the notification parser, shared by the bridge and the Worker |
+| [`src/event.ts`](src/event.ts) | The shape of an event (`XEvent`) and the notification parser, shared by the bridge and the Worker |
 | [`scripts/simulate.ts`](scripts/simulate.ts) | Serves the same stream without a browser, and emits a few notifications once Subscriptions connects |
 | [`test/fanout.test.ts`](test/fanout.test.ts) | One connection, fan-out, step-0 filtering, deduplication, and a live subscriber, in `workerd` |
 
@@ -34,10 +34,10 @@ The Mac is not special. The bridge does not know about Cloudflare, holds no Clou
 
 - **Subscriptions connects, not the Mac.** Syncing the two code-defined subscriptions makes one connection to the bridge. A third subscriber created at runtime shares it.
 - **Connected only while wanted.** Pause or remove every subscription that reads the stream and Subscriptions hangs up. Resume one and it connects again.
-- **Zero polling.** The bridge listens for `x.com`'s own push notifications and writes one message the moment one arrives.
+- **Zero polling.** The bridge listens for `x.com`'s own push notifications and writes one event the moment one arrives.
 - **Per-subscriber matching at zero model cost.** When `@cloudflare` posts, `x-breaking-news` and `x-security-tips` drop it at step 0 (`match`) with 0 model calls, while a runtime `cf-launches` subscriber evaluates it.
-- **Safe to replay.** Each message carries the notification's tag as `id`, and the source is declared with `key: "id"`. The bridge sends its last 50 messages to every new connection, which covers what Subscriptions missed across a drop; what it had already seen maps to the same observation and nothing runs twice.
-- **Replayable history.** Every message is persisted in R2 + D1, so you can create a new subscription or adjust a prompt later and replay past notifications with no side effects.
+- **Safe to replay.** Each event carries the notification's tag as `id`, and the source is declared with `key: "id"`. The bridge sends its last 50 events to every new connection, which covers what Subscriptions missed across a drop; what it had already seen maps to the same observation and nothing runs twice.
+- **Replayable history.** Every event is persisted in R2 + D1, so you can create a new subscription or adjust a prompt later and replay past notifications with no side effects.
 
 What it does not do: if both the connection is down and more than 50 notifications arrive before it is back, the older ones are missed. And if the Mac is asleep, nothing is being observed at all; the source is reported as failing after three failed attempts to connect.
 
