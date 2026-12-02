@@ -1,16 +1,16 @@
 /**
- * Creates a watch at runtime, feeds it, changes it, and replays history through the change.
+ * Creates a subscription at runtime, feeds it, changes it, and replays history through the change.
  * No deploy happens anywhere in this file.
  *
- *   WATCHES_URL=https://watches.<you>.workers.dev WATCHES_API_TOKEN=... bun scripts/demo.ts
+ *   SUBSCRIPTIONS_URL=https://subscriptions.<you>.workers.dev SUBSCRIPTIONS_API_TOKEN=... bun scripts/demo.ts
  *
  * Set DEMO_WEBHOOK_URL to have events delivered somewhere you can see them.
  */
 import { Effect, pipe } from "effect";
-import { Destination, Plan, Source, Watches, Where } from "cf-watches";
+import { Destination, Plan, Source, Subscriptions, Where } from "cf-subscriptions";
 
-const url = process.env.WATCHES_URL ?? "http://localhost:8787";
-const token = process.env.WATCHES_API_TOKEN ?? "";
+const url = process.env.SUBSCRIPTIONS_URL ?? "http://localhost:8787";
+const token = process.env.SUBSCRIPTIONS_API_TOKEN ?? "";
 const webhook = process.env.DEMO_WEBHOOK_URL;
 
 const newswire = Source.custom({ name: "newswire" });
@@ -43,43 +43,43 @@ const stories = [
 ];
 
 const program = Effect.gen(function* () {
-  const watch = yield* Watches.create({ name: "product-news", plan: first });
-  console.log(`created ${watch.name}, version ${watch.version}`);
+  const sub = yield* Subscriptions.create({ name: "product-news", plan: first });
+  console.log(`created ${sub.name}, version ${sub.version}`);
 
   if (webhook) {
-    const destination = yield* Watches.addDestination(watch.name, Destination.webhook(webhook));
+    const destination = yield* Subscriptions.addDestination(sub.name, Destination.webhook(webhook));
     console.log(`delivering to ${webhook}; verify with ${destination.secret}`);
   }
 
   const pushed: Array<string> = [];
   for (const body of stories) {
-    const result = yield* Watches.push("newswire", { body });
+    const result = yield* Subscriptions.push("newswire", { body });
     pushed.push(result.observationIds[0]!);
   }
   console.log(`pushed ${stories.length} stories, one of them twice`);
   yield* Effect.sleep("3 seconds");
 
-  // Say which of them the watch should have caught.
-  yield* Watches.label(watch.name, pushed[0]!, true);
-  yield* Watches.label(watch.name, pushed[1]!, false);
-  yield* Watches.label(watch.name, pushed[2]!, false);
-  yield* Watches.label(watch.name, pushed[3]!, true);
-  yield* Watches.label(watch.name, pushed[4]!, false);
+  // Say which of them the subscription should have caught.
+  yield* Subscriptions.label(sub.name, pushed[0]!, true);
+  yield* Subscriptions.label(sub.name, pushed[1]!, false);
+  yield* Subscriptions.label(sub.name, pushed[2]!, false);
+  yield* Subscriptions.label(sub.name, pushed[3]!, true);
+  yield* Subscriptions.label(sub.name, pushed[4]!, false);
 
-  const changed = yield* Watches.update(watch.name, { plan: second });
+  const changed = yield* Subscriptions.update(sub.name, { plan: second });
   console.log(`changed the plan: now version ${changed.version}`);
 
-  const replay = yield* Watches.replay(watch.name, { version: changed.version });
-  let status = yield* Watches.replayStatus(replay.id);
+  const replay = yield* Subscriptions.replay(sub.name, { version: changed.version });
+  let status = yield* Subscriptions.replayStatus(replay.id);
   while (status.status !== "complete" && status.status !== "failed") {
     yield* Effect.sleep("1 second");
-    status = yield* Watches.replayStatus(replay.id);
+    status = yield* Subscriptions.replayStatus(replay.id);
   }
   console.log("replayed history through the new version, delivering nothing:");
   console.log(JSON.stringify(status.summary, null, 2));
 });
 
-Effect.runPromise(program.pipe(Effect.provide(Watches.client({ url, token })))).catch((error) => {
+Effect.runPromise(program.pipe(Effect.provide(Subscriptions.client({ url, token })))).catch((error) => {
   console.error(error);
   process.exit(1);
 });

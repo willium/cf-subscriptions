@@ -1,16 +1,16 @@
-import { Watches } from "cf-watches/worker";
-import news from "./watches/news";
-import portal from "./watches/portal";
-import pricing from "./watches/pricing";
-import { webSearch } from "./watches/search";
+import { Subscriptions } from "cf-subscriptions/worker";
+import news from "./subscriptions/news";
+import portal from "./subscriptions/portal";
+import pricing from "./subscriptions/pricing";
+import { webSearch } from "./subscriptions/search";
 
 /**
- * Watches on things that have no API: the open web through Cloudflare's Web Search API, and pages
+ * Subscriptions on things that have no API: the open web through Cloudflare's Web Search API, and pages
  * that need a browser (to render, to click through, to sign in) through Browser Run.
  */
-export default Watches.worker({
-  watches: [news, pricing, portal],
+export default Subscriptions.worker({
+  subscriptions: [news, pricing, portal],
   templates: [webSearch],
 });
 
-export { ReplayWorkflow, SourceObject, WatchObject } from "cf-watches/worker";
+export { ReplayWorkflow, SourceObject, SubscriptionObject } from "cf-subscriptions/worker";
