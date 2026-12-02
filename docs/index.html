@@ -200,9 +200,8 @@
     width: 100%;
     min-width: 820px;
     height: auto;
-    user-select: none;
   }
-  .svg-wrap text { font-family: var(--sans); }
+  .svg-wrap text { font-family: var(--sans); user-select: text; }
   .fig-caption {
     padding: 10px 0 0;
     font-size: 12.5px;
@@ -900,8 +899,7 @@
 
   el('rect', { class: 'zone-mcp', x: 810, y: 360, width: 238, height: 214, rx: 9 }, gDest);
   el('rect', { class: 'zpill-mcp', x: 824, y: 349, width: 188, height: 22, rx: 4 }, gDest);
-  const mcpLink = el('a', { href: MCP_EVENTS, target: '_blank', rel: 'noopener' }, gDest);
-  el('text', { class: 'ztxt-mcp', x: 834, y: 363.5 }, mcpLink, 'Outside Cloudflare: MCP Events');
+  el('text', { class: 'ztxt-mcp', x: 834, y: 363.5 }, gDest, 'Outside Cloudflare: MCP Events');
 
   // A line of text at the bottom of the MCP box, linked to the proposal.
   const proposal = el('a', { href: MCP_EVENTS, target: '_blank', rel: 'noopener' }, gDest);
