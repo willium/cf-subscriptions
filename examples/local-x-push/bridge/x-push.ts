@@ -20,8 +20,8 @@
  *   X_HEADLESS=0                 set to 1 after signing in once and enabling notifications on x.com
  */
 import { chromium } from "playwright";
-import { type RawXNotification, toSignal } from "../src/signal";
-import { serveSignals, streamPath } from "./serve";
+import { type RawXNotification, toEvent } from "../src/event";
+import { serveEvents, streamPath } from "./serve";
 
 const port = Number(process.env.X_BRIDGE_PORT ?? 8788);
 const authorization = process.env.X_BRIDGE_AUTHORIZATION;
@@ -68,7 +68,7 @@ async function hookServiceWorker(worker: { evaluate: (fn: () => void) => Promise
 }
 
 async function main(): Promise<void> {
-  const stream = serveSignals({ port, authorization });
+  const stream = serveEvents({ port, authorization });
 
   const context = await chromium.launchPersistentContext(profileDir, {
     headless,
@@ -77,9 +77,9 @@ async function main(): Promise<void> {
 
   // Expose a host callback the page invokes as soon as any notification fires.
   await context.exposeBinding("__cfSubscriptionsPush", (_source, notification: RawXNotification) => {
-    const signal = toSignal({ ...notification, receivedAt: notification.receivedAt ?? new Date().toISOString() });
-    stream.emit(signal);
-    console.log(`[bridge] ${signal.handle ?? "unknown"}: ${signal.text.slice(0, 100)} (${stream.subscribers} listening)`);
+    const event = toEvent({ ...notification, receivedAt: notification.receivedAt ?? new Date().toISOString() });
+    stream.emit(event);
+    console.log(`[bridge] ${event.handle ?? "unknown"}: ${event.text.slice(0, 100)} (${stream.subscribers} listening)`);
   });
 
   // Intercept both direct `new Notification(...)` calls and messages relayed from the Service Worker.

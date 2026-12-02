@@ -7,8 +7,8 @@ export interface RawXNotification {
   readonly receivedAt?: string;
 }
 
-/** One message of the bridge's stream: a notification, as every subscription sees it. */
-export interface XSignal {
+/** One event on the bridge's stream: a notification, as every subscription sees it. */
+export interface XEvent {
   /** The notification's tag, or the post's URL. The same post announced twice is one observation. */
   readonly id?: string;
   readonly title: string;
@@ -24,8 +24,8 @@ export function extractHandle(title: string): string | undefined {
   return match ? `@${match[1]!.toLowerCase()}` : undefined;
 }
 
-/** A browser push notification as a message of the stream. */
-export function toSignal(notification: RawXNotification): XSignal {
+/** A browser push notification as an event on the stream. */
+export function toEvent(notification: RawXNotification): XEvent {
   const handle = extractHandle(notification.title);
   const url = notification.url && /^https?:\/\//i.test(notification.url) ? notification.url : undefined;
   const id = notification.tag || url;

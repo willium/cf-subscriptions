@@ -8,8 +8,8 @@
  * Nothing is emitted until something connects, and nothing connects until a subscription that
  * reads the stream is active: deploy the Worker and run `POST /v1/sync` first.
  */
-import { serveSignals, streamPath } from "../bridge/serve";
-import { type RawXNotification, toSignal } from "../src/signal";
+import { serveEvents, streamPath } from "../bridge/serve";
+import { type RawXNotification, toEvent } from "../src/event";
 
 const port = Number(process.env.X_BRIDGE_PORT ?? 8788);
 
@@ -40,15 +40,15 @@ const notifications: ReadonlyArray<RawXNotification> = [
   },
 ];
 
-const stream = serveSignals({ port, authorization: process.env.X_BRIDGE_AUTHORIZATION });
+const stream = serveEvents({ port, authorization: process.env.X_BRIDGE_AUTHORIZATION });
 console.log(`Serving at ws://localhost:${port}${streamPath}. Waiting for Subscriptions to connect…`);
 
 while (stream.subscribers === 0) await new Promise((resolve) => setTimeout(resolve, 250));
 
 for (const notification of notifications) {
-  const signal = toSignal({ ...notification, receivedAt: new Date().toISOString() });
-  stream.emit(signal);
-  console.log(`emitted ${signal.handle ?? "unknown"}: ${signal.text.slice(0, 80)}`);
+  const event = toEvent({ ...notification, receivedAt: new Date().toISOString() });
+  stream.emit(event);
+  console.log(`emitted ${event.handle ?? "unknown"}: ${event.text.slice(0, 80)}`);
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
 console.log("Done. Leave this running to stay subscribed to, or press Ctrl+C.");

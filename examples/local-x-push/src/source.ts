@@ -1,5 +1,5 @@
 import { type MatchConfig, Source } from "cf-subscriptions";
-import type { XSignal } from "./signal";
+import type { XEvent } from "./event";
 
 /**
  * Where the bridge on your Mac serves its stream, through a tunnel. Replace the hostname with
@@ -13,7 +13,7 @@ export const X_BRIDGE_URL = "wss://x-bridge.example.com/notifications";
  * the same source reads any stream served over a WebSocket.
  */
 export const xNotifications = (match?: Pick<MatchConfig, "contains" | "where">) =>
-  Source.websocket<XSignal>({
+  Source.websocket<XEvent>({
     url: X_BRIDGE_URL,
     // The whole header value, e.g. "Bearer …", read from this Worker secret when connecting.
     headers: { authorization: { secret: "X_BRIDGE_AUTHORIZATION" } },

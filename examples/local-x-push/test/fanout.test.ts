@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { extractHandle, type RawXNotification, toSignal } from "../src/signal";
+import { extractHandle, type RawXNotification, toEvent } from "../src/event";
 import { X_BRIDGE_URL } from "../src/source";
 import { modelCalls } from "./worker";
 
@@ -65,17 +65,17 @@ afterEach(() => {
   modelCalls.length = 0;
 });
 
-it("normalizes browser push notifications into messages of the stream", () => {
+it("normalizes browser push notifications into events on the stream", () => {
   expect(extractHandle("Deadline (@DEADLINE) posted")).toBe("@deadline");
   expect(extractHandle("No handle here")).toBeUndefined();
 
-  const signal = toSignal({
+  const event = toEvent({
     title: "Cloudflare (@Cloudflare) posted",
     body: "Announcing Subscriptions",
     url: "https://x.com/Cloudflare/status/42",
     tag: "tweet-42",
   });
-  expect(signal).toEqual({
+  expect(event).toEqual({
     id: "tweet-42",
     title: "Cloudflare (@Cloudflare) posted",
     text: "Announcing Subscriptions",
@@ -116,7 +116,7 @@ it("subscribes to the bridge's stream once, and fans each notification out to in
   const source = env.SOURCE.getByName(sources[0].id);
 
   // What the bridge does when a notification fires: write it to whoever is connected.
-  const notify = (notif: RawXNotification) => runInDurableObject(source, () => bridge.connections[0]!.serving.send(JSON.stringify(toSignal(notif))));
+  const notify = (notif: RawXNotification) => runInDurableObject(source, () => bridge.connections[0]!.serving.send(JSON.stringify(toEvent(notif))));
 
   // 1. Breaking news from @deadline → only `x-breaking-news` emits.
   await notify({
