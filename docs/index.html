@@ -257,7 +257,6 @@
   .edge-uses { fill: none; stroke: #C44D00; stroke-width: 1.2; stroke-dasharray: 1 3.5; stroke-linecap: round; }
   .uses { font-size: 9.5px; font-weight: 500; fill: var(--cf-deep); text-anchor: middle; }
   #diagram a text { text-decoration: underline; }
-  #diagram a:hover .card-mcp { stroke: var(--violet); }
 
   /* ---- Tables & Code Blocks ---- */
   .api-example {
@@ -910,10 +909,10 @@
     { y: 116, h: 66, cls: 'card-ul',  ic: 'bolt',    bg: '#F0F6FF', col: '#0051C3', t: 'Workflow', s: 'One run per event' },
     { y: 190, h: 66, cls: 'card-ul',  ic: 'queue',   bg: '#F0F6FF', col: '#0051C3', t: 'User Queue or Worker', s: 'User code handles the event' },
     { y: 264, h: 66, cls: 'card-ul',  ic: 'browser', bg: '#F0F6FF', col: '#0051C3', t: 'Dashboard', s: 'Live stream (SSE)' },
-    { y: 388, h: 74, cls: 'card-mcp', ic: 'term',    bg: '#F4F1FE', col: '#5B21B6', t: 'Agent connected to MCP', s: 'Streams or polls /mcp', href: MCP_EVENTS }
+    { y: 388, h: 74, cls: 'card-mcp', ic: 'term',    bg: '#F4F1FE', col: '#5B21B6', t: 'Agent connected to MCP', s: 'Streams or polls /mcp' }
   ];
   for (const d of DEST_CARDS) {
-    const c = box(d.href ? el('a', { href: d.href, target: '_blank', rel: 'noopener' }, gDest) : gDest, 822, d.y, 214, d.h, d.cls);
+    const c = box(gDest, 822, d.y, 214, d.h, d.cls);
     icon(c, d.ic, 10, Math.round((d.h - 24) / 2), d.bg, d.col);
     el('text', { class: 't-h', x: 42, y: d.h / 2 - 2 }, c, d.t);
     el('text', { class: 't-s', x: 42, y: d.h / 2 + 13 }, c, d.s);
