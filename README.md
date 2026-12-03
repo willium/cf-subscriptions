@@ -18,6 +18,7 @@ An agent or application should spend nothing on reasoning until there is somethi
 | Stack placement & extending Queues Event Subscriptions | [Where it sits in the stack](#where-it-sits-in-the-stack) |
 | Data infrastructure, competitive landscape & phases | [Why this belongs in Cloudflare](#why-this-belongs-in-cloudflare) |
 | Code, plans, and templates | [A subscription in code](#a-subscription-in-code) and [a subscription as data](#a-subscription-as-data) |
+| Names in the walkthrough and in the prototype | [The proposed binding](#the-proposed-binding) |
 | Browser and search acquisition | [Observing what has no API](#observing-what-has-no-api) |
 | Security investigation | [Security example](examples/security/README.md) |
 | Corroborated news and action | [Prediction market example](examples/prediction-market/README.md) |
@@ -220,6 +221,32 @@ export const topicMonitor = Subscription.template("topic-monitor", {
 
 yield* Subscriptions.instantiate("topic-monitor", { pages: [pricingPage], question: "Does this announce a price change?" });
 ```
+
+## The proposed binding
+
+The [walkthrough](https://willium.github.io/cf-subscriptions/#api) shows a proposed Workers binding, `env.SUBSCRIPTIONS.create()`. The binding is not built. The binding and the prototype use the same names:
+
+- A subscription reads `sources`. Each source is a `Source.*` call with one options object.
+- A subscription applies `steps`.
+- A subscription sends each event to `destinations`. Each destination is a `Destination.*` call.
+- A publisher is the party that owns the content. `Publisher.connect` is the client that a publisher uses to write to a stream.
+
+| Walkthrough | Prototype | Status |
+|---|---|---|
+| `env.SUBSCRIPTIONS.create({ name, sources, steps, destinations })` | `Subscriptions.create({ name, plan })`, then `Subscriptions.addDestination` | The HTTP client is built. The binding is proposed. |
+| `sources: [Source.rss(...), Source.api(...)]` | `Plan.from(Source.rss(...), Source.api(...))` | Built |
+| `Source.site({ pattern })` | No equivalent | Proposed. A site on Cloudflare pushes each change. |
+| `Source.partner({ pattern, tier })` | No equivalent | Proposed. A partner API pushes signed changes. |
+| `Step.match` | `match` on each source | Built |
+| `Step.deduplicate`, `Step.extract`, `Step.filter`, `Step.count` | `Plan.deduplicate`, `Plan.extract`, `Plan.filter`, `Plan.count` | Built |
+| `Destination.agent`, `Destination.workflow`, `Destination.webhook` | The same calls | Built |
+| `Destination.mcp`, `Destination.stream` | No destination is necessary. `POST /mcp` and `Subscriptions.events` read each subscription. | Built without a destination |
+| `replay` in `create` | `Subscriptions.replay`, as a separate call | Built. A replay delivers nothing. |
+
+`Source.web` and `Source.site` are different sources:
+
+- `Source.web({ url })` is one page. Cloudflare fetches the page on a schedule and compares the text.
+- `Source.site({ pattern })` is a set of paths on a site that uses Cloudflare. The site pushes each change, and Cloudflare does not poll.
 
 ## Observing what has no API
 
@@ -450,7 +477,6 @@ Everything below "tested" runs in the real Workers runtime ([workerd](https://gi
 
 - Serve it as a stream and let Subscriptions subscribe: declare `Source.websocket({ url })`, and expose the connector through a tunnel. The connector knows nothing about Subscriptions, and is connected to only while a subscription wants it. This is what the [local X stream example](examples/local-x-stream/README.md) does.
 - Or publish: declare a `Source.custom`, which reads a named stream. Hold a publisher socket open to `/v1/streams/<name>` and write a record per frame (`Publisher.connect`), or send one record with `POST /v1/streams/<name>`. The stream accepts and retains records whether or not anything subscribes yet.
-- Either way, the runtime applies matching, processing, and replay as it does for other sources.
 
 Either way, the runtime handles matching, processing, and replay as it does for any other source. You may need to acquire the data locally if it lives on a private network or requires a passkey.
 
@@ -481,7 +507,7 @@ wrangler deploy
 
 The database schema is applied by the Worker itself. Code-defined subscriptions are registered by the cron within a minute of a deploy, or immediately with `curl -X POST https://<worker>/v1/sync -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN"`.
 
-Then open the Worker's URL and sign in with the API token, or create a subscription at runtime. The [usage guide](packages/cf-subscriptions/README.md) takes it from there.
+Then open the Worker's URL and sign in with the API token, or create a subscription at runtime. The [library reference](packages/cf-subscriptions/README.md) takes it from there.
 
 ```sh
 SUBSCRIPTIONS_URL=https://<worker> SUBSCRIPTIONS_API_TOKEN=... bun scripts/demo.ts
@@ -540,7 +566,7 @@ docs/
   business-model.md   shared observation economics, publisher tiers, and monetization
   prior-art.md        RSS, WebSub, Yahoo Pipes, and what is actually new
 packages/cf-subscriptions/
-  README.md           the usage guide
+  README.md           the library reference
   src/index.ts        the SDK: Subscription, Plan, Source, Destination, Clef, Clairic, Llm, Subscriptions, Publisher
   src/worker.ts       Subscriptions.worker, SourceObject, SubscriptionObject, ReplayWorkflow
   src/sdk/            sources, steps, plans and the management client

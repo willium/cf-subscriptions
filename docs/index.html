@@ -382,7 +382,7 @@
       <p class="text">Create the <code>price-drops</code> subscription with one call to <code>env.SUBSCRIPTIONS.create()</code>.</p>
       <ol class="subscription-flow" aria-label="Configuration for the price-drops subscription">
         <li>
-          <h3>Sources</h3><span class="params">publishers[]</span>
+          <h3>Sources</h3><span class="params">sources[]</span>
           <dl>
             <dt>Web page · every 15 min</dt><dd><code>https://acme.example/pricing</code></dd>
             <dt>RSS feed · every hour</dt><dd><code>https://acme.example/products.xml</code></dd>
@@ -390,14 +390,14 @@
           </dl>
         </li>
         <li>
-          <h3>Event rules</h3><span class="params">change[]</span>
+          <h3>Event rules</h3><span class="params">steps[]</span>
           <dl>
             <dt>Extract · <a href="https://developers.cloudflare.com/workers-ai/models/clairic/">Clairic</a></dt><dd><code>plan: string</code><br><code>oldPrice: number</code><br><code>newPrice: number</code></dd>
             <dt>Filter · <a href="https://developers.cloudflare.com/workers-ai/models/clef/">Clef</a></dt><dd><code>newPrice &lt; oldPrice</code></dd>
           </dl>
         </li>
         <li>
-          <h3>Destination</h3><span class="params">invoke</span>
+          <h3>Destination</h3><span class="params">destinations[]</span>
           <label for="delivery-target">Harness or endpoint</label>
           <select id="delivery-target">
             <option value="mcp">Claude Code · MCP Events</option>
@@ -453,24 +453,28 @@
   name: <span class="str">"pricing-intel"</span>,
 
   <span class="cm">// The sources to read.</span>
-  publishers: [
-    <span class="fn">Publisher.partner</span>(<span class="str">"acme.io/releases"</span>, { tier: <span class="str">"realtime"</span> }),
-    <span class="fn">Publisher.search</span>({ query: <span class="str">'"Acme" pricing'</span>, every: <span class="str">"1h"</span> }),
-    <span class="fn">Publisher.web</span>({ url: <span class="str">"https://acme.io/pricing"</span>, extract })
+  sources: [
+    <span class="cm">// A partner API. It pushes signed changes.</span>
+    <span class="fn">Source.partner</span>({
+      pattern: <span class="str">"acme.io/releases"</span>,
+      tier: <span class="str">"realtime"</span>
+    }),
+    <span class="fn">Source.search</span>({ query: <span class="str">'"Acme" pricing'</span>, every: <span class="str">"1 hour"</span> }),
+    <span class="fn">Source.browser</span>({ url: <span class="str">"https://acme.io/pricing"</span>, extract })
   ],
 
   <span class="cm">// The filter steps. A change that passes is an event.</span>
-  change: [
+  steps: [
     <span class="fn">Step.match</span>({ contains: [<span class="str">"price"</span>, <span class="str">"pricing"</span>] }),
     <span class="fn">Step.deduplicate</span>({ semantic: <span class="kw">true</span> }),
     <span class="fn">Step.filter</span>(<span class="fn">Clef.matches</span>(<span class="str">"Price change?"</span>))
   ],
 
   <span class="cm">// Start with 30 days of stored history.</span>
-  replay: { since: <span class="str">"30d"</span> },
+  replay: { since: <span class="str">"30 days"</span> },
 
   <span class="cm">// The destination for each event.</span>
-  invoke: <span class="fn">Destination.mcp</span>(<span class="str">"pricing-intel"</span>)
+  destinations: [<span class="fn">Destination.mcp</span>(<span class="str">"pricing-intel"</span>)]
 });</code></pre>
       </div>
       <div class="panel">
@@ -499,13 +503,13 @@
   name: <span class="str">"security-triage"</span>,
 
   <span class="cm">// The sources to read.</span>
-  publishers: [
-    <span class="fn">Publisher.websocket</span>({ url: <span class="str">"wss://feeds.example/cve"</span> }),
-    <span class="fn">Publisher.api</span>({ url: <span class="str">"https://api.github.com/advisories"</span> })
+  sources: [
+    <span class="fn">Source.websocket</span>({ url: <span class="str">"wss://feeds.example/cve"</span> }),
+    <span class="fn">Source.api</span>({ url: <span class="str">"https://api.github.com/advisories"</span> })
   ],
 
   <span class="cm">// The filter steps. A change that passes is an event.</span>
-  change: [
+  steps: [
     <span class="fn">Step.match</span>({ contains: [<span class="str">"CVE-"</span>, <span class="str">"RCE"</span>, <span class="str">"zero-day"</span>] }),
     <span class="fn">Step.deduplicate</span>({ semantic: <span class="kw">true</span> }),
     <span class="fn">Step.extract</span>(Vulnerability),
@@ -513,9 +517,12 @@
   ],
 
   <span class="cm">// The destinations for each event.</span>
-  invoke: [
-    <span class="fn">Destination.agent</span>(<span class="str">"SecurityAgent"</span>),
-    <span class="fn">Destination.workflow</span>(<span class="str">"triage"</span>)
+  destinations: [
+    <span class="fn">Destination.agent</span>({
+      binding: <span class="str">"SecurityAgent"</span>,
+      name: <span class="str">"triage"</span>
+    }),
+    <span class="fn">Destination.workflow</span>({ binding: <span class="str">"TRIAGE"</span> })
   ]
 });</code></pre>
       </div>
@@ -537,20 +544,21 @@
   name: <span class="str">"policy-monitor"</span>,
 
   <span class="cm">// The sources to read.</span>
-  publishers: [
-    <span class="fn">Publisher.site</span>(<span class="str">"regulator.example/policy/*"</span>),
-    <span class="fn">Publisher.rss</span>({ url: <span class="str">"https://news.example/policy.rss"</span> })
+  sources: [
+    <span class="cm">// A site on Cloudflare. It pushes each change.</span>
+    <span class="fn">Source.site</span>({ pattern: <span class="str">"regulator.example/policy/*"</span> }),
+    <span class="fn">Source.rss</span>({ url: <span class="str">"https://news.example/policy.rss"</span> })
   ],
 
   <span class="cm">// The filter steps. A change that passes is an event.</span>
-  change: [
+  steps: [
     <span class="fn">Step.match</span>({ contains: [<span class="str">"policy"</span>, <span class="str">"rule"</span>] }),
     <span class="fn">Step.extract</span>(PolicyChange),
     <span class="fn">Step.count</span>({ key: <span class="str">"policy"</span>, atLeast: 2 })
   ],
 
   <span class="cm">// The destination for each event.</span>
-  invoke: <span class="fn">Destination.stream</span>(<span class="str">"dashboard"</span>)
+  destinations: [<span class="fn">Destination.stream</span>(<span class="str">"dashboard"</span>)]
 });</code></pre>
       </div>
       <div class="panel">
@@ -956,7 +964,7 @@
   const targetConfig = document.getElementById('target-config');
   const destinationExamples = {
     mcp: ['MCP stream', 'Destination.mcp("price-drops")'],
-    agent: ['Agent binding', 'Destination.agent("PricingAgent")'],
+    agent: ['Agent binding', 'Destination.agent({ binding: "PricingAgent", name: "price-drops" })'],
     webhook: ['HTTPS endpoint', 'Destination.webhook("https://alerts.example/hooks/price-drops")']
   };
   target.addEventListener('change', () => {

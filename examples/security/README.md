@@ -30,8 +30,8 @@ The prompt asks the agent to assess exposure, propose a fix, and identify tests.
 Edit [`src/subscriptions/security.ts`](src/subscriptions/security.ts):
 
 - `Source.email({ inbox })` is `security@subscriptions.example`. Change it to an address on a domain you have pointed at this Worker with Email Routing, or remove the source.
-- `Source.custom({ name: "researchers" })` only receives what you push to `/v1/push/researchers`. Remove it if you have nothing to feed it.
-- The dependency list in [`src/dependencies.ts`](src/dependencies.ts) is written out by hand. Replace it with your own.
+- `Source.custom({ name: "researchers" })` only gets what you publish to `/v1/streams/researchers`. Remove it if you have nothing to feed it.
+- Replace the hand-written dependency list in [`src/dependencies.ts`](src/dependencies.ts) with your own.
 
 ## Deploy
 
@@ -65,7 +65,7 @@ curl -X POST https://<worker>/v1/templates/topic-monitor/instances \
   -d '{ "name": "cloudflare-launches", "input": { "pages": [], "feeds": ["https://blog.cloudflare.com/rss/"], "question": "Does this announce a new product?" } }'
 
 # Something for the security subscription to find
-curl -X POST https://<worker>/v1/push/researchers \
+curl -X POST https://<worker>/v1/streams/researchers \
   -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN" -H "content-type: application/json" \
   -d '{ "json": { "author": "a-researcher", "text": "New vulnerability: RCE in express before 5.2.1 via crafted query strings" } }'
 ```
