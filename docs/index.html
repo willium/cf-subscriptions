@@ -887,7 +887,7 @@
   }
 
   subCard(128, 134, 'security-triage', '#0A7B53', ['Stream', 'API'], ['match', 'dedupe', 'extract', 'filter'], 'Event passed. Starts the agent and a Workflow.', null);
-  subCard(272, 134, 'pricing-intel',   '#5B21B6', ['Partner', 'Search', 'Page'], ['match', 'dedupe', 'filter'], 'Event passed. Notifies the MCP client.', null);
+  subCard(272, 134, 'pricing-intel',   '#5B21B6', ['Partner', 'Search', 'Page'], ['match', 'dedupe', 'filter'], 'Event passed. Sends the price change.', null);
   subCard(416, 134, 'policy-monitor',  '#0051C3', ['Site', 'Feed'], ['match', 'extract', 'count≥2'], 'The match failed. Later steps are skipped.', 0);
 
   // Column 4: User-Land Cloudflare + MCP Events Harnesses
@@ -918,9 +918,21 @@
     el('text', { class: 't-s', x: 42, y: d.h / 2 + 13 }, c, d.s);
   }
 
+  const os = box(gDest, 822, 504, 214, 126, 'card-prop');
+  icon(os, 'cf', 10, 12, '#FFF2E5', '#C44D00');
+  el('text', { class: 't-h', x: 42, y: 22 }, os, 'Cloudflare OS');
+  el('text', { class: 't-s', x: 42, y: 37 }, os, 'Proposed first customer');
+  el('text', { class: 't-s', x: 12, y: 60 }, os, 'An OS agent creates pricing-intel.');
+  el('text', { class: 't-s', x: 12, y: 77 }, os, 'On a price change, an OS workflow');
+  el('text', { class: 't-s', x: 12, y: 91 }, os, 'updates the competitor dashboard.');
+  const osPost = el('a', { href: 'https://blog.cloudflare.com/cloudflare-os/' }, os);
+  el('text', { class: 't-s', x: 12, y: 115, style: 'fill:var(--blue)' }, osPost, 'Cloudflare OS announcement');
+
   el('path', { class: 'edge-green', d: 'M776,202 H794 V75 H818', 'marker-end': 'url(#a-green)' }, gDest);
   el('path', { class: 'edge-green', d: 'M776,202 H794 V149 H818', 'marker-end': 'url(#a-green)' }, gDest);
   el('path', { class: 'edge-mcp', d: 'M776,346 H796 V425 H818', 'marker-end': 'url(#a-violet)' }, gDest);
+
+  el('path', { class: 'edge-blue', d: 'M776,346 H788 V567 H818', 'marker-end': 'url(#a-blue)' }, gDest);
 
   // Two more products, each joined to the place that uses it.
   const runs = box(gStrip, 504, 574, 124, 40, 'card-cf');
@@ -933,7 +945,7 @@
   el('text', { class: 't-s', x: 10, y: 32 }, retry, 'Retries failed events');
   // The retry line touches each delivery.
   el('path', { class: 'edge-uses', d: 'M776,594 H806 V75' }, gStrip);
-  for (const y of [75, 149, 297, 425]) el('circle', { cx: 806, cy: y, r: 2.4, fill: '#C44D00' }, gStrip);
+  for (const y of [75, 149, 297, 425, 567]) el('circle', { cx: 806, cy: y, r: 2.4, fill: '#C44D00' }, gStrip);
 
   // =========================================================================
   // CURRENT STATE: INDEPENDENT MONITORING STACKS
@@ -1132,7 +1144,7 @@
     sources: { focus: ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq'], note: 'Sources can push updates to Cloudflare. For other sources, Cloudflare polls for changes or keeps a stream open.' },
     storage: { focus: ['g-store'], note: 'R2 stores the events. D1 indexes them so a user can replay past events against new rules.' },
     subscriptions: { focus: ['g-sub'], note: 'Each subscription applies its own rules. In policy-monitor, the event stops at the first rule. Only events that pass every step reach a destination.' },
-    destinations: { focus: ['g-dest', 'g-strip'], note: 'Cloudflare calls a hosted agent through RPC. An external agent can receive events through MCP.' }
+    destinations: { focus: ['g-dest', 'g-strip'], note: 'Cloudflare calls a hosted agent through RPC. An external agent can receive events through MCP. In the proposed Cloudflare OS integration, a Gatekeeper would limit which sources the subscription can read and which workflow can receive the event.' }
   };
 
   function diagramTabs(selector, initial, render) {
