@@ -1,6 +1,7 @@
 # cf-subscriptions
 
-This reference shows the proposed API through code examples and runtime behavior.
+This reference shows the prototype SDK through code examples and runtime behavior.
+The walkthrough shows a proposed Workers binding that uses the same names. See [the proposed binding](../../README.md#the-proposed-binding).
 For the product thesis and architectural positioning, start with the [repository overview](../../README.md).
 
 | Form | Example use | Update path |

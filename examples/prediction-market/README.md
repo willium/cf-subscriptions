@@ -194,7 +194,7 @@ export interface Exchange {
 Social posts arrive through a custom source, because Subscriptions does not wrap X. Something you run follows the accounts you care about and pushes each post with the account's handle as `metadata.from`:
 
 ```sh
-curl -X POST https://<worker>/v1/push/social \
+curl -X POST https://<worker>/v1/streams/social \
   -H "Authorization: Bearer $SUBSCRIPTIONS_API_TOKEN" -H "content-type: application/json" \
   -d '{ "json": { "text": "Callum Turner is James Bond." }, "metadata": { "from": "@007" }, "itemKey": "post-1" }'
 ```
