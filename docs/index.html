@@ -430,7 +430,7 @@
       </div>
       <figure class="figure">
         <div class="svg-wrap">
-          <svg id="diagram" viewBox="12 -40 1040 692" role="group" aria-label="Diagram of Cloudflare Subscriptions: sources, Cloudflare, and destinations"></svg>
+          <svg id="diagram" viewBox="12 -40 1040 752" role="group" aria-label="Diagram of Cloudflare Subscriptions: sources, Cloudflare, and destinations"></svg>
         </div>
         <figcaption class="fig-caption">
           <span><span id="figNote"></span> <a id="os-announcement" href="https://blog.cloudflare.com/cloudflare-os/" hidden>Cloudflare OS announcement</a></span>
@@ -735,7 +735,7 @@
   }
   document.fonts.ready.then(sizeFlowArrows);
 
-  el('rect', { class: 'zone-cf', x: 238, y: 20, width: 556, height: 604, rx: 9 }, gArch);
+  el('rect', { class: 'zone-cf', x: 238, y: 20, width: 556, height: 626, rx: 9 }, gArch);
   el('rect', { class: 'zpill-cf', x: 254, y: 9, width: 96, height: 22, rx: 4 }, gArch);
   el('path', { d: 'M273 24.5h-7a2.2 2.2 0 0 1-.2-4.3 3 3 0 0 1 5.8-.9 2.2 2.2 0 0 1 1.4 5.2Z', fill: '#F6821F' }, gArch);
   el('text', { class: 'ztxt-cf', x: 280, y: 23.5 }, gArch, 'Cloudflare');
@@ -750,6 +750,13 @@
   const gDest   = el('g', { id: 'g-dest',    class: 'stage-group' }, gArch);
   const gStrip  = el('g', { id: 'g-strip',   class: 'stage-group' }, gArch);
 
+  const CARD_GUTTER = 16;
+  const SOURCE_CARD_HEIGHT = 42;
+  const SOURCE_CARD_STEP = SOURCE_CARD_HEIGHT + 10;
+  const acquire = { y: 198, h: 167 };
+  const storage = { y: 387, h: 108 };
+  const replayY = storage.y + storage.h + 18;
+
   // Column 1: sources, in three groups. Each group joins one line into the card that takes it in.
   const GREY = { bg: '#F1F5F9', col: '#334155' }, ORANGE = { bg: '#FFF2E5', col: '#F6821F' }, BLUE = { bg: '#F0F6FF', col: '#0051C3' };
   const SOURCE_GROUPS = [
@@ -759,12 +766,12 @@
       { ic: 'mail',   ...ORANGE, t: 'Email', s: 'Cloudflare Email Routing' },
       { ic: 'bolt',   ...GREY,   t: 'Webhooks', s: 'Signed HTTP requests' }
     ] },
-    { g: gPubCf, label: 'Events from Cloudflare', y: 253, into: 150, x: 224, edge: 'edge-blue', arrow: 'blue', cards: [
+    { g: gPubCf, label: 'Events from Cloudflare', y: 275, into: 150, x: 224, edge: 'edge-blue', arrow: 'blue', cards: [
       { ic: 'queue',  ...ORANGE, t: 'Event Subscriptions', s: 'R2, Workers, Workflows', proposed: true },
       { ic: 'db',     ...BLUE,   t: 'D1 database', s: 'New and changed rows', proposed: true },
       { ic: 'chain',  ...BLUE,   t: 'Another subscription', s: 'Its events are the source', proposed: true }
     ] },
-    { g: gPubObs, label: 'Sources that Cloudflare reads', y: 419, into: 318, x: 245, edge: 'edge-poll', arrow: 'slate', cards: [
+    { g: gPubObs, label: 'Sources that Cloudflare reads', y: 458, into: acquire.y + 124, x: 245, edge: 'edge-poll', arrow: 'slate', cards: [
       { ic: 'mac',    ...GREY, t: 'WebSocket streams', s: 'Any server or computer', stream: true },
       { ic: 'rss',    ...GREY, t: 'Feeds and sitemaps', s: 'RSS and Atom' },
       { ic: 'api',    ...GREY, t: 'APIs', s: 'JSON and other formats' },
@@ -775,8 +782,8 @@
     el('text', { class: 'col-lbl', x: 16, y: grp.y }, grp.g, grp.label);
     const joined = [];
     grp.cards.forEach((p, i) => {
-      const y = grp.y + 10 + i * 47, cy = y + 21;
-      const c = box(grp.g, 16, y, 194, p.compareMonitors ? 76 : 42, p.proposed ? 'card-prop' : 'card');
+      const y = grp.y + 10 + i * SOURCE_CARD_STEP, cy = y + SOURCE_CARD_HEIGHT / 2;
+      const c = box(grp.g, 16, y, 194, p.compareMonitors ? 76 : SOURCE_CARD_HEIGHT, p.proposed ? 'card-prop' : 'card');
       icon(c, p.ic, 10, 9, p.bg, p.col);
       el('text', { class: 't-h', x: 42, y: 19 }, c, p.t);
       el('text', { class: 't-s', x: 42, y: 33 }, c, p.s);
@@ -789,7 +796,7 @@
         el('a', { ...attrs, href: 'https://parallel.ai/products/monitor' }, links, 'Parallel Monitor');
       }
       // A stream is a connection that Cloudflare keeps open, so it has its own solid line.
-      if (p.stream) el('path', { class: 'edge', d: `M210,${cy} H231 V290 H252`, 'marker-end': 'url(#a-slate)' }, grp.g);
+      if (p.stream) el('path', { class: 'edge', d: `M210,${cy} H231 V${acquire.y + 96} H252`, 'marker-end': 'url(#a-slate)' }, grp.g);
       else joined.push(cy);
     });
     const top = Math.min(grp.into, joined[0]), bottom = Math.max(grp.into, joined[joined.length - 1]);
@@ -810,7 +817,7 @@
   el('text', { class: 't-s', x: 12, y: 91 }, gw, 'Web Bot Auth: subscriber identity');
   badge(gw, 'x402: payment for each path', 12, 103, '#FFF6EE', '#F5CBA3', '#C44D00');
 
-  const acq = box(gAcq, 256, 194, 206, 146, 'card-cf');
+  const acq = box(gAcq, 256, acquire.y, 206, acquire.h, 'card-cf');
   icon(acq, 'cube', 11, 14, '#FFF2E5', '#C44D00');
   el('text', { class: 't-h', x: 43, y: 26 }, acq, 'Shared polling');
   el('text', { class: 't-s', x: 43, y: 41 }, acq, '1 Durable Object per source');
@@ -819,8 +826,10 @@
   el('text', { class: 't-s', x: 12, y: 91 }, acq, 'Runs searches and browsers');
   el('text', { class: 't-s', x: 12, y: 108 }, acq, 'Stops when nothing changed');
   badge(acq, 'One poll for all subscribers', 12, 119, '#F0F6FF', '#C4DBFF', '#0051C3');
+  const discovery = el('a', { href: 'https://blog.cloudflare.com/cloudflare-openai-discovery-agentic-web/#making-discovery-easier', target: '_blank', rel: 'noopener' }, acq);
+  el('text', { class: 't-s', x: 12, y: 152, style: 'fill:var(--blue)' }, discovery, 'Cloudflare–OpenAI change signals');
 
-  const store = box(gStore, 256, 362, 206, 108, 'card-cf');
+  const store = box(gStore, 256, storage.y, 206, storage.h, 'card-cf');
   icon(store, 'db', 11, 13, '#FFF2E5', '#F6821F');
   el('text', { class: 't-h', x: 43, y: 24 }, store, 'R2');
   el('text', { class: 't-s', x: 43, y: 39 }, store, 'Stores each event');
@@ -829,19 +838,23 @@
   el('text', { class: 't-h', x: 43, y: 75 }, store, 'D1');
   el('text', { class: 't-s', x: 43, y: 90 }, store, 'Stores the index');
 
-  const rep = box(gStore, 256, 484, 206, 68, 'card-replay');
+  const rep = box(gStore, 256, replayY, 206, 68, 'card-replay');
   icon(rep, 'replay', 11, 14, '#FFE8D2', '#C44D00');
   el('text', { class: 't-h', x: 43, y: 26 }, rep, 'Replay');
   el('text', { class: 't-s', x: 43, y: 41 }, rep, 'Tests new rules on past events');
   el('text', { class: 't-m', x: 12, y: 58, style: 'fill:var(--cf-deep)' }, rep, 'Reads from storage');
 
-  el('path', { class: 'edge-push', d: 'M462,114 H473 V392 H466', 'marker-end': 'url(#a-cf)' }, gStore);
-  el('path', { class: 'edge', d: 'M359,340 V358', 'marker-end': 'url(#a-slate)' }, gStore);
-  el('path', { class: 'edge-replay', d: 'M359,470 V480', 'marker-end': 'url(#a-cf)' }, gStore);
+  el('path', { class: 'edge-push', d: `M462,114 H473 V${storage.y + 30} H466`, 'marker-end': 'url(#a-cf)' }, gStore);
+  el('path', { class: 'edge', d: `M359,${acquire.y + acquire.h} V${storage.y - 4}`, 'marker-end': 'url(#a-slate)' }, gStore);
+  el('path', { class: 'edge-replay', d: `M359,${storage.y + storage.h} V${replayY - 4}`, 'marker-end': 'url(#a-cf)' }, gStore);
 
   // Column 3: Fan-out Queue & Subscriptions
   // The subscriptions sit in a blue group, the colour of "User Cloudflare account": the user creates them, and Cloudflare runs them.
-  el('rect', { class: 'zone-ul', x: 488, y: 112, width: 294, height: 446, rx: 9 }, gSub);
+  const subH = 134, subFirstY = 130, filterOffset = 74;
+  const subSecondY = subFirstY + subH + CARD_GUTTER;
+  const subLastY = subSecondY + subH + CARD_GUTTER;
+  const subBottom = subLastY + subH + 10;
+  el('rect', { class: 'zone-ul', x: 488, y: 112, width: 294, height: subBottom - 112, rx: 9 }, gSub);
   el('rect', { class: 'zpill-ul', x: 518, y: 101, width: 238, height: 22, rx: 4 }, gSub);
   const yours = el('text', { class: 'ztxt-ul', x: 528, y: 115.5 }, gSub);
   el('tspan', {}, yours, 'User subscriptions');
@@ -850,11 +863,11 @@
   icon(q, 'queue', 11, 12, '#FFF2E5', '#C44D00');
   el('text', { class: 't-h', x: 43, y: 24 }, q, 'Processing queue');
   el('text', { class: 't-s', x: 43, y: 39 }, q, 'Sends each event to its subscriptions');
-  el('path', { class: 'edge', d: 'M462,418 H478 V74 H486', 'marker-end': 'url(#a-slate)' }, gSub);
-  el('path', { class: 'edge-replay', d: 'M462,518 H478 V452 H486', 'marker-end': 'url(#a-cf)' }, gStore);
+  el('path', { class: 'edge', d: `M462,${storage.y + 56} H478 V74 H486`, 'marker-end': 'url(#a-slate)' }, gSub);
+  el('path', { class: 'edge-replay', d: `M462,${replayY + 34} H478 V${storage.y + 90} H486`, 'marker-end': 'url(#a-cf)' }, gStore);
 
   // One queue feeds each subscription at the height of its first filter.
-  el('path', { class: 'edge', d: 'M499,98 V490' }, gSub);
+  el('path', { class: 'edge', d: `M499,98 V${subLastY + filterOffset}` }, gSub);
 
   function subCard(y, h, name, color, reads, steps, note, droppedAt) {
     const c = box(gSub, 518, y, 258, h, 'card');
@@ -863,7 +876,7 @@
     let rx = 14;
     for (const r of reads) rx += badge(c, r, rx, 31, '#F8F9FB', '#DCE1E9', '#475569') + 5;
 
-    const py = 74;
+    const py = filterOffset;
     const gap = steps.length === 4 ? 54 : 68;
     const cw = steps.length === 4 ? 48 : 58;
     const pathEnd = droppedAt == null ? 258 : 14 + droppedAt * gap + cw / 2;
@@ -895,13 +908,15 @@
     el('path', { class: 'edge', d: `M499,${y + py} H516`, 'marker-end': 'url(#a-slate)' }, gSub);
   }
 
-  subCard(128, 134, 'security-triage', '#0A7B53', ['Stream', 'API'], ['match', 'dedupe', 'extract', 'filter'], 'Event passed. Starts an agent or Workflow.', null);
-  subCard(272, 134, 'pricing-intel',   '#5B21B6', ['Partner', 'Search', 'Page'], ['match', 'dedupe', 'filter'], 'Event passed. Sends the price change.', null);
-  subCard(416, 134, 'policy-monitor',  '#0051C3', ['Site', 'Feed'], ['match', 'extract', 'count≥2'], 'The match failed. Later steps are skipped.', 0);
+  subCard(subFirstY, subH, 'security-triage', '#0A7B53', ['Stream', 'API'], ['match', 'dedupe', 'extract', 'filter'], 'Event passed. Starts an agent or Workflow.', null);
+  subCard(subSecondY, subH, 'pricing-intel', '#5B21B6', ['Partner', 'Search', 'Page'], ['match', 'dedupe', 'filter'], 'Event passed. Sends the price change.', null);
+  subCard(subLastY, subH, 'policy-monitor', '#0051C3', ['Site', 'Feed'], ['match', 'extract', 'count≥2'], 'The match failed. Later steps are skipped.', 0);
 
   // Column 4: Destinations in the user's account and outside Cloudflare.
   const MCP_EVENTS = 'https://modelcontextprotocol.io/extensions/events/overview';
-  el('rect', { class: 'zone-ul', x: 810, y: 20, width: 238, height: 363, rx: 9 }, gDest);
+  const osStartY = 216, destH = 50, destStep = destH + CARD_GUTTER;
+  const accountBottom = osStartY + 2 * destStep + destH + 12;
+  el('rect', { class: 'zone-ul', x: 810, y: 20, width: 238, height: accountBottom - 20, rx: 9 }, gDest);
   el('rect', { class: 'zpill-ul', x: 824, y: 9, width: 162, height: 22, rx: 4 }, gDest);
   el('text', { class: 'ztxt-ul', x: 834, y: 23.5 }, gDest, 'User Cloudflare account');
 
@@ -916,43 +931,46 @@
   }
 
   const securityY = destinationCard(gDest, 42, 58, 'agent', 'Agent or Workflow', 'Triages CVEs or opens fix tickets', accountStyle);
-  destinationCard(gDest, 108, 58, 'queue', 'User Queue or Worker', 'Routes alerts to the owning team', accountStyle);
+  destinationCard(gDest, 100 + CARD_GUTTER, 58, 'queue', 'User Queue or Worker', 'Routes alerts to the owning team', accountStyle);
 
   // A heading and rule are enough to group OS destinations in the same account.
   const os = el('g', { role: 'group', 'aria-labelledby': 'os-destinations-label' }, gDest);
-  el('text', { id: 'os-destinations-label', class: 'ztxt-ul', x: 822, y: 188 }, os, 'Cloudflare OS');
-  el('path', { d: 'M900,184 H1036', stroke: '#C4DBFF' }, os);
-  destinationCard(os, 201, 50, 'agent', 'Workspace agent', 'Investigates price changes', accountStyle);
-  destinationCard(os, 261, 50, 'bolt', 'Workflow', 'Starts a pricing review', accountStyle);
-  const appY = destinationCard(os, 321, 50, 'browser', 'Generated app', 'Updates a pricing dashboard', accountStyle);
+  el('text', { id: 'os-destinations-label', class: 'ztxt-ul', x: 822, y: osStartY - 13 }, os, 'Cloudflare OS');
+  el('path', { d: `M900,${osStartY - 17} H1036`, stroke: '#C4DBFF' }, os);
+  destinationCard(os, osStartY, destH, 'agent', 'Workspace agent', 'Investigates price changes', accountStyle);
+  destinationCard(os, osStartY + destStep, destH, 'bolt', 'Workflow', 'Starts a pricing review', accountStyle);
+  const appY = destinationCard(os, osStartY + 2 * destStep, destH, 'browser', 'Generated app', 'Updates a pricing dashboard', accountStyle);
 
   const external = el('g', { role: 'group', 'aria-labelledby': 'external-destinations-label' }, gDest);
-  el('rect', { class: 'zone-external', x: 810, y: 406, width: 238, height: 156, rx: 9 }, external);
-  el('rect', { class: 'zpill-external', x: 824, y: 395, width: 117, height: 22, rx: 4 }, external);
-  el('text', { id: 'external-destinations-label', class: 'ztxt-external', x: 834, y: 409.5 }, external, 'Outside Cloudflare');
-  const webhookY = destinationCard(external, 426, 50, 'bolt', 'HTTPS webhook', 'Alerts an external pricing service', externalStyle);
-  const mcpY = destinationCard(external, 484, 50, 'term', 'Agent connected to MCP', 'Summarizes price changes', externalStyle);
+  const externalTop = accountBottom + 26;
+  el('rect', { class: 'zone-external', x: 810, y: externalTop, width: 238, height: 20 + destStep + destH + 28, rx: 9 }, external);
+  el('rect', { class: 'zpill-external', x: 824, y: externalTop - 11, width: 117, height: 22, rx: 4 }, external);
+  el('text', { id: 'external-destinations-label', class: 'ztxt-external', x: 834, y: externalTop + 3.5 }, external, 'Outside Cloudflare');
+  const webhookY = destinationCard(external, externalTop + 20, destH, 'bolt', 'HTTPS webhook', 'Alerts an external pricing service', externalStyle);
+  const mcpY = destinationCard(external, externalTop + 20 + destStep, destH, 'term', 'Agent connected to MCP', 'Summarizes price changes', externalStyle);
   const proposal = el('a', { href: MCP_EVENTS, target: '_blank', rel: 'noopener' }, external);
-  el('text', { class: 't-s', x: 822, y: 551, style: 'fill:var(--violet)' }, proposal, 'Read the MCP Events proposal (SEP-3415)');
+  el('text', { class: 't-s', x: 822, y: mcpY + destH / 2 + 17, style: 'fill:var(--violet)' }, proposal, 'Read the MCP Events proposal (SEP-3415)');
 
-  el('path', { class: 'edge-green', d: `M776,202 H794 V${securityY} H818`, 'marker-end': 'url(#a-green)' }, gDest);
-  el('path', { class: 'edge-external', d: `M776,346 H788 V${mcpY}` }, gDest);
+  const pricingOutY = subSecondY + filterOffset;
+  el('path', { class: 'edge-green', d: `M776,${subFirstY + filterOffset} H794 V${securityY} H818`, 'marker-end': 'url(#a-green)' }, gDest);
+  el('path', { class: 'edge-external', d: `M776,${pricingOutY} H788 V${mcpY}` }, gDest);
   for (const y of [webhookY, mcpY]) {
     el('path', { class: 'edge-external', d: `M788,${y} H818`, 'marker-end': 'url(#a-violet)' }, gDest);
   }
-  el('path', { class: 'edge-blue edge-os-integration', d: `M788,346 V${appY} H818`, 'marker-end': 'url(#a-blue)' }, gDest);
+  el('path', { class: 'edge-blue edge-os-integration', d: `M788,${pricingOutY} H797 V${appY} H818`, 'marker-end': 'url(#a-blue)' }, gDest);
 
   // Two more products, each joined to the place that uses it.
-  const runs = box(gStrip, 504, 574, 124, 40, 'card-cf');
+  const stripY = subBottom + CARD_GUTTER;
+  const runs = box(gStrip, 504, stripY, 124, 40, 'card-cf');
   el('text', { class: 't-h', x: 10, y: 18 }, runs, 'Analytics Engine');
   el('text', { class: 't-s', x: 10, y: 32 }, runs, 'Records each run');
-  el('path', { class: 'edge-uses', d: 'M566,558 V571', 'marker-end': 'url(#a-cf)' }, gStrip);
+  el('path', { class: 'edge-uses', d: `M566,${subBottom} V${stripY - 3}`, 'marker-end': 'url(#a-cf)' }, gStrip);
 
-  const retry = box(gStrip, 640, 574, 136, 40, 'card-cf');
+  const retry = box(gStrip, 640, stripY, 136, 40, 'card-cf');
   el('text', { class: 't-h', x: 10, y: 18 }, retry, 'Retry queue');
   el('text', { class: 't-s', x: 10, y: 32 }, retry, 'Retries failed events');
   // The retry line touches the illustrated deliveries, not the proposed OS integration.
-  el('path', { class: 'edge-uses', d: `M776,594 H806 V${securityY}` }, gStrip);
+  el('path', { class: 'edge-uses', d: `M776,${stripY + 20} H806 V${securityY}` }, gStrip);
   for (const y of [securityY, webhookY, mcpY]) el('circle', { cx: 806, cy: y, r: 2.4, fill: '#C44D00' }, gStrip);
 
   // =========================================================================
