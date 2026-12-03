@@ -905,12 +905,12 @@
   el('text', { class: 't-s', x: 822, y: 553, style: 'fill:var(--violet)' }, proposal, 'Read the MCP Events proposal (SEP-3415)');
 
   const DEST_CARDS = [
-    { y: 42,  h: 66, cls: 'card-ul',  ic: 'agent',   bg: '#F0F6FF', col: '#0051C3', t: 'Agent', s: 'Durable Object, RPC call' },
-    { y: 116, h: 66, cls: 'card-ul',  ic: 'bolt',    bg: '#F0F6FF', col: '#0051C3', t: 'Workflow', s: 'One run per event' },
-    { y: 190, h: 66, cls: 'card-ul',  ic: 'queue',   bg: '#F0F6FF', col: '#0051C3', t: 'User Queue or Worker', s: 'User code handles the event' },
-    { y: 264, h: 66, cls: 'card-ul',  ic: 'browser', bg: '#F0F6FF', col: '#0051C3', t: 'Dashboard', s: 'Live stream (SSE)' },
-    { y: 338, h: 66, cls: 'card-ul card-prop', ic: 'cf', bg: '#F0F6FF', col: '#0051C3', t: 'Cloudflare OS', s: 'Proposed first customer' },
-    { y: 462, h: 74, cls: 'card-mcp', ic: 'term',    bg: '#F4F1FE', col: '#5B21B6', t: 'Agent connected to MCP', s: 'Streams or polls /mcp' }
+    { y: 42,  h: 66, cls: 'card-ul',  ic: 'agent',   bg: '#F0F6FF', col: '#0051C3', t: 'Agent', s: 'Checks which apps a CVE affects' },
+    { y: 116, h: 66, cls: 'card-ul',  ic: 'bolt',    bg: '#F0F6FF', col: '#0051C3', t: 'Workflow', s: 'Opens a ticket for a security fix' },
+    { y: 190, h: 66, cls: 'card-ul',  ic: 'queue',   bg: '#F0F6FF', col: '#0051C3', t: 'User Queue or Worker', s: 'Routes alerts to the owning team' },
+    { y: 264, h: 66, cls: 'card-ul',  ic: 'browser', bg: '#F0F6FF', col: '#0051C3', t: 'Dashboard', s: 'Shows the latest policy changes' },
+    { y: 338, h: 66, cls: 'card-ul card-prop', ic: 'cf', bg: '#F0F6FF', col: '#0051C3', t: 'Cloudflare OS', s: 'Updates a pricing dashboard' },
+    { y: 462, h: 74, cls: 'card-mcp', ic: 'term',    bg: '#F4F1FE', col: '#5B21B6', t: 'Agent connected to MCP', s: 'Summarizes price changes' }
   ];
   for (const d of DEST_CARDS) {
     const c = box(gDest, 822, d.y, 214, d.h, d.cls);
