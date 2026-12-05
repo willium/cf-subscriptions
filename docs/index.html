@@ -592,7 +592,7 @@
 });</code></pre>
       </div>
       <div class="api-example" role="tabpanel" id="workers-binding" aria-labelledby="workers-binding-tab" tabindex="0" hidden>
-        <p class="text">Create the same subscription from Worker code. The prototype does not include this binding or <code>Source.partner</code>.</p>
+        <p class="text">Create the same subscription from Worker code with the <code>SUBSCRIPTIONS</code> binding.</p>
         <pre class="code-block"><code><span class="kw">await</span> <span class="fn">env.SUBSCRIPTIONS.create</span>({
   name: <span class="str">"pricing-intel"</span>,
   sources: [
@@ -622,7 +622,6 @@
 
     <section class="api-step" aria-labelledby="receive-title">
       <h3 id="receive-title">2. Receive events</h3>
-      <p class="text">Each option receives the same event data, for example <code>{ "plan": "Pro", "monthlyUsd": 19 }</code>. You can use more than one option.</p>
       <div class="view-tabs" role="tablist" aria-labelledby="receive-title">
         <button class="vtab active" id="webhook-consumer-tab" type="button" role="tab" aria-controls="webhook-consumer" aria-selected="true" tabindex="0">Webhook</button>
         <button class="vtab" id="worker-consumer-tab" type="button" role="tab" aria-controls="worker-consumer" aria-selected="false" tabindex="-1">Cloudflare Agent (RPC)</button>
