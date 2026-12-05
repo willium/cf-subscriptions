@@ -224,14 +224,14 @@ yield* Subscriptions.instantiate("topic-monitor", { pages: [pricingPage], questi
 
 ## The proposed binding
 
-The [walkthrough](https://willium.github.io/cf-subscriptions/#api) shows a proposed Workers binding, `env.SUBSCRIPTIONS.create()`. The binding is not built. The binding and the prototype use the same names:
+The [walkthrough](https://willium.github.io/cf-subscriptions/#workers-binding) shows a proposed Workers binding, `env.SUBSCRIPTIONS.create()`. The binding is not built. The binding and the prototype use the same names:
 
 - A subscription reads `sources`. Each source is a `Source.*` call with one options object.
 - A subscription applies `steps`.
 - A subscription sends each event to `destinations`. Each destination is a `Destination.*` call.
 - A publisher is the party that owns the content. `Publisher.connect` is the client that a publisher uses to write to a stream.
 
-| Walkthrough | Prototype | Status |
+| Proposed design | Prototype | Status |
 |---|---|---|
 | `env.SUBSCRIPTIONS.create({ name, sources, steps, destinations })` | `Subscriptions.create({ name, plan })`, then `Subscriptions.addDestination` | The HTTP client is built. The binding is proposed. |
 | `sources: [Source.rss(...), Source.api(...)]` | `Plan.from(Source.rss(...), Source.api(...))` | Built |

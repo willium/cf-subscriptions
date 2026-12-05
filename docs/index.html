@@ -259,34 +259,26 @@
   .uses { font-size: 9.5px; font-weight: 500; fill: var(--cf-deep); text-anchor: middle; }
   #diagram a text { text-decoration: underline; }
 
-  /* ---- Tables & Code Blocks ---- */
-  .api-example {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-    margin-top: 12px;
-    align-items: start;
+  /* ---- API Walkthrough ---- */
+  .api-step, .api-proposal {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
   }
-  .api-example[hidden] { display: none; }
-  .api-example > * { min-width: 0; }
-  .panel {
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 14px 16px;
-    background: var(--bg);
+  .api-step h3 { margin: 0 0 4px; font-size: 16px; }
+  .api-step .text code { overflow-wrap: anywhere; }
+  .api-step .view-tabs { margin: 12px 0; }
+  .api-step .vtab { border-color: var(--border); padding-block: 8px; }
+  .api-step .vtab.active, .api-step .vtab.active:hover {
+    background: var(--cf-soft);
+    border-color: var(--cf-border);
+    color: var(--cf-deep);
   }
-  .panel h3 {
-    margin: 0 0 8px;
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-  .panel p {
-    margin: 0 0 10px;
-    font-size: 13px;
-    color: var(--ink-2);
-  }
-  .panel p:last-child { margin-bottom: 0; }
+  .api-example, .api-proposal > div { max-width: 760px; }
+  .api-example:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
+  .api-proposal summary { width: fit-content; cursor: pointer; font-weight: 600; }
+  .api-proposal summary:focus-visible { outline: 2px solid var(--blue); }
+  .api-proposal > div { margin-top: 8px; }
 
   .code-block {
     margin: 8px 0 0;
@@ -319,8 +311,10 @@
   }
 
   @media (max-width: 820px) {
-    .api-example { grid-template-columns: 1fr; }
     .topbar-inner, .doc, .footer { padding-left: 16px; padding-right: 16px; }
+  }
+  @media (max-width: 540px) {
+    #api .code-block { white-space: pre-wrap; overflow-wrap: anywhere; }
   }
   @media (prefers-reduced-motion: reduce) {
     .stage-group { transition: none; }
@@ -380,7 +374,7 @@
       <button id="publishers-tab" class="vtab" role="tab" aria-controls="publisher-view" aria-selected="false" data-view="publish">Publishers</button>
     </div>
     <div id="user-view" role="tabpanel" aria-labelledby="users-tab">
-      <p class="text">Create the <code>price-drops</code> subscription with one call to <code>env.SUBSCRIPTIONS.create()</code>.</p>
+      <p class="text">The <a href="#workers-binding">proposed Workers binding</a> would let you create the <code>price-drops</code> subscription with one call to <code>env.SUBSCRIPTIONS.create()</code>.</p>
       <ol class="subscription-flow" aria-label="Configuration for the price-drops subscription">
         <li>
           <h3>Sources</h3><span class="params">sources[]</span>
@@ -441,130 +435,81 @@
   </section>
 
   <section id="api" class="sec">
-    <h2 class="sec-title">Proposed API</h2>
-    <div class="view-tabs" role="tablist" aria-label="Subscription and consumer examples">
-      <button class="vtab active" id="mcp-consumer-tab" role="tab" aria-controls="mcp-consumer" aria-selected="true" tabindex="0">External agent · MCP Events</button>
-      <button class="vtab" id="worker-consumer-tab" role="tab" aria-controls="worker-consumer" aria-selected="false" tabindex="-1">Cloudflare agent · RPC</button>
-      <button class="vtab" id="effect-consumer-tab" role="tab" aria-controls="effect-consumer" aria-selected="false" tabindex="-1">TypeScript · Effect SDK</button>
-    </div>
-    <div class="api-example" role="tabpanel" id="mcp-consumer" aria-labelledby="mcp-consumer-tab">
-      <div class="panel">
-        <h3>Create the <code>pricing-intel</code> subscription</h3>
-        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.create</span>({
-  name: <span class="str">"pricing-intel"</span>,
+    <h2 class="sec-title">Subscription API</h2>
+    <p class="text">Follow one example, <code>release-monitor</code>. It checks an RSS feed every minute and skips duplicates. <a href="#define-title">Define it</a> once, then choose one or more ways to <a href="#receive-title">receive its events</a>.</p>
 
-  <span class="cm">// The sources to read.</span>
-  sources: [
-    <span class="cm">// A partner API. It pushes signed changes.</span>
-    <span class="fn">Source.partner</span>({
-      pattern: <span class="str">"acme.io/releases"</span>,
-      tier: <span class="str">"realtime"</span>
-    }),
-    <span class="fn">Source.search</span>({ query: <span class="str">'"Acme" pricing'</span>, every: <span class="str">"1 hour"</span> }),
-    <span class="fn">Source.browser</span>({ url: <span class="str">"https://acme.io/pricing"</span>, extract })
-  ],
+    <section class="api-step" aria-labelledby="define-title">
+      <h3 id="define-title">1. Define the subscription</h3>
+      <p class="text">The definition says what to watch and which updates become events. It doesn’t have to say who receives them.</p>
+      <div class="view-tabs" role="tablist" aria-labelledby="define-title">
+        <button class="vtab active" id="json-plan-tab" type="button" role="tab" aria-controls="json-plan" aria-selected="true" tabindex="0">JSON plan</button>
+        <button class="vtab" id="code-definition-tab" type="button" role="tab" aria-controls="code-definition" aria-selected="false" tabindex="-1">TypeScript definition</button>
+      </div>
+      <div class="api-example" role="tabpanel" id="json-plan" aria-labelledby="json-plan-tab" tabindex="0">
+        <p class="text">Create the subscription without a Worker redeploy. Send this JSON to <code>POST /v1/subscriptions</code> with your API bearer token.</p>
+        <pre class="code-block"><code>{
+  <span class="str">"name"</span>: <span class="str">"release-monitor"</span>,
+  <span class="str">"plan"</span>: {
+    <span class="str">"sources"</span>: [
+      {
+        <span class="str">"spec"</span>: {
+          <span class="str">"type"</span>: <span class="str">"rss"</span>,
+          <span class="str">"config"</span>: { <span class="str">"url"</span>: <span class="str">"https://example.com/releases.xml"</span> }
+        },
+        <span class="str">"everyMs"</span>: <span class="num">60000</span>
+      }
+    ],
+    <span class="str">"steps"</span>: [{ <span class="str">"op"</span>: <span class="str">"deduplicate"</span> }]
+  }
+}</code></pre>
+      </div>
+      <div class="api-example" role="tabpanel" id="code-definition" aria-labelledby="code-definition-tab" tabindex="0" hidden>
+        <p class="text">Define the same subscription as an Effect stream. Register it in <code>Subscriptions.worker({ subscriptions: [releaseMonitor] })</code>, deploy, then call <code>POST /v1/sync</code> with your API bearer token.</p>
+        <pre class="code-block"><code><span class="kw">import</span> { Source, Subscription } <span class="kw">from</span> <span class="str">"cf-subscriptions"</span>;
 
-  <span class="cm">// The filter steps. A change that passes is an event.</span>
-  steps: [
-    <span class="fn">Step.match</span>({ contains: [<span class="str">"price"</span>, <span class="str">"pricing"</span>] }),
-    <span class="fn">Step.deduplicate</span>({ semantic: <span class="kw">true</span> }),
-    <span class="fn">Step.filter</span>(<span class="fn">Clef.matches</span>(<span class="str">"Price change?"</span>))
-  ],
-
-  <span class="cm">// Start with 30 days of stored history.</span>
-  replay: { since: <span class="str">"30 days"</span> },
-
-  <span class="cm">// The destination for each event.</span>
-  destinations: [<span class="fn">Destination.mcp</span>(<span class="str">"pricing-intel"</span>)]
+<span class="kw">export const</span> releaseMonitor = <span class="fn">Subscription.define</span>(<span class="str">"release-monitor"</span>, {
+  stream: <span class="fn">Source.rss</span>({
+    url: <span class="str">"https://example.com/releases.xml"</span>,
+    every: <span class="str">"1 minute"</span>
+  }).pipe(<span class="fn">Subscription.deduplicate</span>())
 });</code></pre>
       </div>
-      <div class="panel">
-        <h3>Receive events outside Cloudflare via MCP</h3>
-        <p>Claude Code connects to <code>/mcp</code> and requests the <code>pricing-intel</code> stream using <a href="https://modelcontextprotocol.io/extensions/events/overview">MCP Events</a>.</p>
-        <pre class="code-block"><code><span class="cm">// Subscribe one time.</span>
-{
+    </section>
+
+    <section class="api-step" aria-labelledby="receive-title">
+      <h3 id="receive-title">2. Receive events</h3>
+      <p class="text">Add a destination to push events to your code, or connect to the subscription directly over MCP or with the TypeScript client. These options work with either definition above.</p>
+      <div class="view-tabs" role="tablist" aria-labelledby="receive-title">
+        <button class="vtab active" id="webhook-consumer-tab" type="button" role="tab" aria-controls="webhook-consumer" aria-selected="true" tabindex="0">Webhook</button>
+        <button class="vtab" id="worker-consumer-tab" type="button" role="tab" aria-controls="worker-consumer" aria-selected="false" tabindex="-1">Cloudflare Agent (RPC)</button>
+        <button class="vtab" id="mcp-consumer-tab" type="button" role="tab" aria-controls="mcp-consumer" aria-selected="false" tabindex="-1">MCP Events</button>
+        <button class="vtab" id="effect-consumer-tab" type="button" role="tab" aria-controls="effect-consumer" aria-selected="false" tabindex="-1">TypeScript stream</button>
+      </div>
+      <div class="api-example" role="tabpanel" id="webhook-consumer" aria-labelledby="webhook-consumer-tab" tabindex="0">
+        <p class="text">To get an HTTP POST for each new event, add a webhook with <code>POST /v1/subscriptions/release-monitor/destinations</code> and your API bearer token.</p>
+        <pre class="code-block"><code>{
+  <span class="str">"type"</span>: <span class="str">"webhook"</span>,
+  <span class="str">"config"</span>: { <span class="str">"url"</span>: <span class="str">"https://example.com/hooks/releases"</span> }
+}</code></pre>
+      </div>
+      <div class="api-example" role="tabpanel" id="worker-consumer" aria-labelledby="worker-consumer-tab" tabindex="0" hidden>
+        <p class="text">To wake a Cloudflare Agent, add an agent destination with <code>POST /v1/subscriptions/release-monitor/destinations</code> and your API bearer token. The Worker calls <code>onSubscriptionEvent</code> on the named instance of the <code>ReleaseAgent</code> binding.</p>
+        <pre class="code-block"><code>{
+  <span class="str">"type"</span>: <span class="str">"agent"</span>,
+  <span class="str">"config"</span>: { <span class="str">"binding"</span>: <span class="str">"ReleaseAgent"</span>, <span class="str">"name"</span>: <span class="str">"release-monitor"</span> }
+}</code></pre>
+      </div>
+      <div class="api-example" role="tabpanel" id="mcp-consumer" aria-labelledby="mcp-consumer-tab" tabindex="0" hidden>
+        <p class="text">An agent or harness that supports <a href="https://modelcontextprotocol.io/extensions/events/overview">MCP Events</a> can stream new events without adding a destination. Send this request to <code>POST /mcp</code> with your API bearer token and <code>Accept: text/event-stream</code>.</p>
+        <pre class="code-block"><code>{
+  <span class="str">"jsonrpc"</span>: <span class="str">"2.0"</span>,
+  <span class="str">"id"</span>: <span class="num">1</span>,
   <span class="str">"method"</span>: <span class="str">"events/stream"</span>,
-  <span class="str">"params"</span>: { <span class="str">"name"</span>: <span class="str">"pricing-intel"</span> }
-}
-
-<span class="cm">// Cloudflare sends each event.</span>
-{
-  <span class="str">"method"</span>: <span class="str">"notifications/events/event"</span>,
-  <span class="str">"params"</span>: {
-    <span class="str">"eventId"</span>: <span class="str">"evt_01J9X4Q"</span>,
-    <span class="str">"data"</span>: { <span class="str">"vendor"</span>: <span class="str">"Acme"</span>, <span class="str">"newPrice"</span>: <span class="num">0.11</span> }
-  }
+  <span class="str">"params"</span>: { <span class="str">"name"</span>: <span class="str">"release-monitor"</span> }
 }</code></pre>
       </div>
-    </div>
-    <div class="api-example" role="tabpanel" id="worker-consumer" aria-labelledby="worker-consumer-tab" hidden>
-      <div class="panel">
-        <h3>Create the <code>security-triage</code> subscription</h3>
-        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.create</span>({
-  name: <span class="str">"security-triage"</span>,
-
-  <span class="cm">// The sources to read.</span>
-  sources: [
-    <span class="fn">Source.websocket</span>({ url: <span class="str">"wss://feeds.example/cve"</span> }),
-    <span class="fn">Source.api</span>({ url: <span class="str">"https://api.github.com/advisories"</span> })
-  ],
-
-  <span class="cm">// The filter steps. A change that passes is an event.</span>
-  steps: [
-    <span class="fn">Step.match</span>({ contains: [<span class="str">"CVE-"</span>, <span class="str">"RCE"</span>, <span class="str">"zero-day"</span>] }),
-    <span class="fn">Step.deduplicate</span>({ semantic: <span class="kw">true</span> }),
-    <span class="fn">Step.extract</span>(Vulnerability),
-    <span class="fn">Step.filter</span>(<span class="fn">Clef.matches</span>(<span class="str">"Does this affect us?"</span>))
-  ],
-
-  <span class="cm">// The destinations for each event.</span>
-  destinations: [
-    <span class="fn">Destination.agent</span>({
-      binding: <span class="str">"SecurityAgent"</span>,
-      name: <span class="str">"triage"</span>
-    }),
-    <span class="fn">Destination.workflow</span>({ binding: <span class="str">"TRIAGE"</span> })
-  ]
-});</code></pre>
-      </div>
-      <div class="panel">
-        <h3>Receive events in a Durable Object</h3>
-        <p>Cloudflare calls <code>SecurityAgent.onSubscriptionEvent</code> through RPC when an event passes the <code>security-triage</code> filters.</p>
-        <pre class="code-block"><code><span class="kw">export class</span> <span class="fn">SecurityAgent</span> <span class="kw">extends</span> DurableObject {
-  <span class="kw">async</span> <span class="fn">onSubscriptionEvent</span>(event, { prompt }) {
-    <span class="cm">// event.id is the same for a repeated delivery.</span>
-    <span class="kw">return this</span>.harness.<span class="fn">submit</span>(prompt, { operationId: event.id });
-  }
-}</code></pre>
-      </div>
-    </div>
-    <div class="api-example" role="tabpanel" id="effect-consumer" aria-labelledby="effect-consumer-tab" hidden>
-      <div class="panel">
-        <h3>Create the <code>policy-monitor</code> subscription</h3>
-        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.create</span>({
-  name: <span class="str">"policy-monitor"</span>,
-
-  <span class="cm">// The sources to read.</span>
-  sources: [
-    <span class="cm">// A site on Cloudflare. It pushes each change.</span>
-    <span class="fn">Source.site</span>({ pattern: <span class="str">"regulator.example/policy/*"</span> }),
-    <span class="fn">Source.rss</span>({ url: <span class="str">"https://news.example/policy.rss"</span> })
-  ],
-
-  <span class="cm">// The filter steps. A change that passes is an event.</span>
-  steps: [
-    <span class="fn">Step.match</span>({ contains: [<span class="str">"policy"</span>, <span class="str">"rule"</span>] }),
-    <span class="fn">Step.extract</span>(PolicyChange),
-    <span class="fn">Step.count</span>({ key: <span class="str">"policy"</span>, atLeast: 2 })
-  ],
-
-  <span class="cm">// The destination for each event.</span>
-  destinations: [<span class="fn">Destination.stream</span>(<span class="str">"dashboard"</span>)]
-});</code></pre>
-      </div>
-      <div class="panel">
-        <h3>Subscribe to events in TypeScript</h3>
-        <p>The <a href="https://effect.website/">Effect</a> client returns a stream for <code>policy-monitor</code>. Running the stream logs saved events first, then new events as they arrive.</p>
+      <div class="api-example" role="tabpanel" id="effect-consumer" aria-labelledby="effect-consumer-tab" tabindex="0" hidden>
+        <p class="text">A TypeScript app can read saved events and follow new ones with the Effect client. No destination is needed.</p>
         <pre class="code-block"><code><span class="kw">import</span> { Console, Effect, Stream } <span class="kw">from</span> <span class="str">"effect"</span>;
 <span class="kw">import</span> { Subscriptions } <span class="kw">from</span> <span class="str">"cf-subscriptions"</span>;
 
@@ -573,15 +518,28 @@
   token: process.env.SUBSCRIPTIONS_API_TOKEN!
 });
 
-<span class="kw">const</span> updates = <span class="fn">Subscriptions.events</span>(<span class="str">"policy-monitor"</span>);
-<span class="kw">await</span> <span class="fn">Effect.runPromise</span>(updates.pipe(
-  <span class="fn">Stream.runForEach</span>(event =&gt;
-    <span class="fn">Console.log</span>(event.createdAt, event.data)
-  ),
-  <span class="fn">Effect.provide</span>(client)
-));</code></pre>
+<span class="kw">await</span> <span class="fn">Effect.runPromise</span>(
+  <span class="fn">Subscriptions.events</span>(<span class="str">"release-monitor"</span>).pipe(
+    <span class="fn">Stream.runForEach</span>(event =&gt; <span class="fn">Console.log</span>(event.data)),
+    <span class="fn">Effect.provide</span>(client)
+  )
+);</code></pre>
       </div>
-    </div>
+    </section>
+
+    <details class="api-proposal" id="workers-binding">
+      <summary>Proposed Workers binding</summary>
+      <div>
+        <p class="text">The prototype supports all the examples above. A native Workers binding could also create the same subscription as shown below. This binding isn’t implemented yet.</p>
+        <pre class="code-block"><code><span class="kw">await</span> env.<span class="fn">SUBSCRIPTIONS.create</span>({
+  name: <span class="str">"release-monitor"</span>,
+  sources: [
+    <span class="fn">Source.rss</span>({ url: <span class="str">"https://example.com/releases.xml"</span>, every: <span class="str">"1 minute"</span> })
+  ],
+  steps: [<span class="fn">Step.deduplicate</span>()]
+});</code></pre>
+      </div>
+    </details>
   </section>
 
 </main>
@@ -1210,33 +1168,46 @@
     for (const id of ALL) document.getElementById(id).classList.toggle('muted', !view.focus.includes(id));
   });
 
-  const apiTabs = [...document.querySelectorAll('#api [role="tab"]')];
-  function showExample(tab) {
-    for (const item of apiTabs) {
+  const apiTablists = [...document.querySelectorAll('#api [role="tablist"]')]
+    .map(list => [...list.querySelectorAll('[role="tab"]')]);
+  const examplePanel = tab => document.getElementById(tab.getAttribute('aria-controls'));
+  function showExample(tabs, tab) {
+    for (const item of tabs) {
       const selected = item === tab;
       item.classList.toggle('active', selected);
       item.setAttribute('aria-selected', String(selected));
       item.tabIndex = selected ? 0 : -1;
-      document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+      examplePanel(item).hidden = !selected;
     }
   }
-  apiTabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => showExample(tab));
-    tab.addEventListener('keydown', event => {
-      const next = { ArrowLeft: (index + apiTabs.length - 1) % apiTabs.length,
-        ArrowRight: (index + 1) % apiTabs.length, Home: 0, End: apiTabs.length - 1 }[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      showExample(apiTabs[next]);
-      apiTabs[next].focus();
+  for (const tabs of apiTablists) {
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => showExample(tabs, tab));
+      tab.addEventListener('keydown', event => {
+        const next = { ArrowLeft: (index + tabs.length - 1) % tabs.length,
+          ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        showExample(tabs, tabs[next]);
+        tabs[next].focus();
+      });
     });
-  });
+  }
 
+  const workersBinding = document.getElementById('workers-binding');
   function openLinkedExample() {
-    const tab = apiTabs.find(item => '#' + item.getAttribute('aria-controls') === location.hash);
-    if (tab) {
-      showExample(tab);
-      document.getElementById('api').scrollIntoView();
+    if (location.hash === '#workers-binding') {
+      workersBinding.open = true;
+      workersBinding.scrollIntoView();
+      return;
+    }
+    for (const tabs of apiTablists) {
+      const tab = tabs.find(item => '#' + examplePanel(item).id === location.hash);
+      if (tab) {
+        showExample(tabs, tab);
+        tab.closest('.api-step').scrollIntoView();
+        return;
+      }
     }
   }
   window.addEventListener('hashchange', openLinkedExample);
