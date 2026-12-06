@@ -121,13 +121,11 @@
     margin-bottom: 32px;
   }
   section.sec:last-child { margin-bottom: 0; }
-  section.sec:has(> .why-post) { display: flow-root; }
-  .why-post { float: right; width: 320px; margin: 0 0 12px 32px; }
-  .why-post .twitter-tweet { margin: 0 !important; }
-  @media (max-width: 700px) {
-    section.sec:has(> .why-post) { display: flex; flex-direction: column; }
-    .why-post { order: 1; float: none; width: auto; max-width: 320px; margin: 12px 0 0; }
-  }
+  .quote-card { max-width: 84ch; margin: 12px 0 0; padding: 12px 16px; border: 1px solid var(--border); border-radius: 6px; }
+  .quote-card figcaption { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+  .quote-card blockquote { margin: 4px 0 6px; color: var(--ink-2); }
+  .quote-card blockquote p { margin: 0; }
+  .quote-card a { font-size: 12.5px; }
   .sec-title {
     margin: 0 0 10px;
     font-size: 20px;
@@ -384,12 +382,13 @@
 
   <section class="sec">
     <h2 class="sec-title">Why?</h2>
-    <div class="why-post">
-      <blockquote class="twitter-tweet" data-dnt="true" data-width="320"><a href="https://x.com/southpolesteve/status/2128880882438295561">View post on X</a></blockquote>
-      <script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
-    </div>
     <p class="text">Agent harnesses can run code, provision sandboxes, search the web, and coordinate with one another. They lack a standard way to react to changes outside the harness. In Particular, there’s no built-in way to wake an agent when something changes between sessions. Creating a subscription should be as easy as provisioning a worker or a database.</p>
     <p class="text">A common way to subscribe would also cut down on repeat crawls. Publishers could send changes directly, decide who gets them, and charge for access to the data.</p>
+    <figure class="quote-card">
+      <figcaption>Steve Faulkner, Cloudflare</figcaption>
+      <blockquote cite="https://x.com/southpolesteve/status/2128880882438295561"><p>Grokbot, every morning scan @poteto tweets for new prompts and run them for me on our code</p></blockquote>
+      <a href="https://x.com/southpolesteve/status/2128880882438295561">View the post on X</a>
+    </figure>
   </section>
 
   <section id="current-state" class="sec">
