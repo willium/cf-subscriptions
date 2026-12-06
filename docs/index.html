@@ -452,7 +452,7 @@
       </div>
       <figure class="figure">
         <div class="svg-wrap">
-          <svg id="diagram" viewBox="12 -40 1040 752" role="group" aria-label="Diagram of Cloudflare Subscriptions: sources, Cloudflare, and destinations"></svg>
+          <svg id="diagram" viewBox="12 -40 1040 768" role="group" aria-label="Diagram of Cloudflare Subscriptions: sources, Cloudflare, and destinations"></svg>
         </div>
         <figcaption class="fig-caption">
           <span><span id="figNote"></span> <a id="os-announcement" href="https://blog.cloudflare.com/cloudflare-os/" hidden>Cloudflare OS announcement</a></span>
@@ -927,19 +927,26 @@
     { g: gPubObs, label: 'Sources that Cloudflare reads', y: 458, into: acquire.y + 124, x: 245, edge: 'edge-poll', arrow: 'slate', cards: [
       { ic: 'mac',    ...GREY, t: 'WebSocket streams', s: 'Any server or computer', stream: true },
       { ic: 'rss',    ...GREY, t: 'Feeds and sitemaps', s: 'RSS and Atom' },
-      { ic: 'api',    ...GREY, t: 'APIs', s: 'JSON and other formats' },
+      { ic: 'api',    ...GREY, t: 'APIs', s: 'JSON and other formats', example: ['posts on X', 'https://x.com/southpolesteve/status/2128880882438295561'] },
       { ic: 'web',    ...GREY, t: 'Searches and web pages', s: 'Web Search, Browser Run', compareMonitors: true }
     ] }
   ];
   for (const grp of SOURCE_GROUPS) {
     el('text', { class: 'col-lbl', x: 16, y: grp.y }, grp.g, grp.label);
     const joined = [];
-    grp.cards.forEach((p, i) => {
-      const y = grp.y + 10 + i * SOURCE_CARD_STEP, cy = y + SOURCE_CARD_HEIGHT / 2;
-      const c = box(grp.g, 16, y, 194, p.compareMonitors ? 76 : SOURCE_CARD_HEIGHT, p.proposed ? 'card-prop' : 'card');
+    let y = grp.y + 10;
+    grp.cards.forEach((p) => {
+      const cy = y + SOURCE_CARD_HEIGHT / 2;
+      const h = p.compareMonitors ? 76 : p.example ? 60 : SOURCE_CARD_HEIGHT;
+      const c = box(grp.g, 16, y, 194, h, p.proposed ? 'card-prop' : 'card');
+      y += h + SOURCE_CARD_STEP - SOURCE_CARD_HEIGHT;
       icon(c, p.ic, 10, 9, p.bg, p.col);
       el('text', { class: 't-h', x: 42, y: 19 }, c, p.t);
       el('text', { class: 't-s', x: 42, y: 33 }, c, p.s);
+      if (p.example) {
+        const note = el('text', { class: 't-s', x: 10, y: 52 }, c, 'For example, ');
+        el('a', { href: p.example[1], target: '_blank', rel: 'noopener', fill: 'var(--blue)', 'text-decoration': 'underline' }, note, p.example[0]);
+      }
       if (p.compareMonitors) {
         el('text', { class: 't-s', x: 10, y: 52 }, c, 'Similar alerts for new search results');
         const links = el('text', { class: 't-s', x: 10, y: 67 }, c);
