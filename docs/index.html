@@ -121,6 +121,13 @@
     margin-bottom: 32px;
   }
   section.sec:last-child { margin-bottom: 0; }
+  section.sec:has(> .why-post) { display: flow-root; }
+  .why-post { float: right; width: 320px; margin: 0 0 12px 32px; }
+  .why-post .twitter-tweet { margin: 0 !important; }
+  @media (max-width: 700px) {
+    section.sec:has(> .why-post) { display: flex; flex-direction: column; }
+    .why-post { order: 1; float: none; width: auto; max-width: 320px; margin: 12px 0 0; }
+  }
   .sec-title {
     margin: 0 0 10px;
     font-size: 20px;
@@ -377,10 +384,12 @@
 
   <section class="sec">
     <h2 class="sec-title">Why?</h2>
+    <div class="why-post">
+      <blockquote class="twitter-tweet" data-dnt="true" data-width="320"><a href="https://x.com/southpolesteve/status/2128880882438295561">View post on X</a></blockquote>
+      <script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
+    </div>
     <p class="text">Agent harnesses can run code, provision sandboxes, search the web, and coordinate with one another. They lack a standard way to react to changes outside the harness. In Particular, there’s no built-in way to wake an agent when something changes between sessions. Creating a subscription should be as easy as provisioning a worker or a database.</p>
     <p class="text">A common way to subscribe would also cut down on repeat crawls. Publishers could send changes directly, decide who gets them, and charge for access to the data.</p>
-    <blockquote class="twitter-tweet" data-dnt="true"><a href="https://x.com/southpolesteve/status/2128880882438295561">View post on X</a></blockquote>
-    <script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
   </section>
 
   <section id="current-state" class="sec">
