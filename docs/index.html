@@ -1361,11 +1361,11 @@
 
   const ALL = ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq', 'g-store', 'g-sub', 'g-dest', 'g-strip'];
   const VIEWS = {
-    full: { focus: ALL, note: 'Events move from sources on the left to destinations on the right. For the 100 agents above, one shared poll every five minutes would mean 288 requests per day. Publisher push would eliminate polling.' },
-    sources: { focus: ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq'], note: 'Sources can push updates to Cloudflare. For other sources, Cloudflare polls for changes or keeps a stream open.' },
-    storage: { focus: ['g-store'], note: 'R2 stores the events. D1 indexes them so a user can replay past events against new rules.' },
-    subscriptions: { focus: ['g-sub'], note: 'Each subscription applies its own rules. In policy-monitor, the event stops at the first rule. Only events that pass every step reach a destination.' },
-    destinations: { focus: ['g-dest', 'g-strip'], note: 'Outside Cloudflare, Subscriptions can send a signed HTTPS webhook or stream events to an agent over MCP. In the proposed integration with Cloudflare OS, a Gatekeeper could govern what a subscription reads and where it sends events.' }
+    full: { focus: ALL, note: 'Events flow from sources on the left to destinations on the right. For the 100 agents above, one shared poll every five minutes would send 288 requests per day. With publisher push, no polling is needed.' },
+    sources: { focus: ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq'], note: 'Some sources push updates to Cloudflare. Cloudflare checks the others for changes or keeps a stream open.' },
+    storage: { focus: ['g-store'], note: 'R2 stores source content and D1 indexes observations. Replay runs those observations through new rules.' },
+    subscriptions: { focus: ['g-sub'], note: 'Each subscription has its own rules. Simple rules run in a Worker and a Durable Object. Rules that combine events over time could run on Basin Pipelines (Arroyo). In policy-monitor, the event stops at the first rule.' },
+    destinations: { focus: ['g-dest', 'g-strip'], note: 'To reach systems outside Cloudflare, Subscriptions can send a signed HTTPS webhook or stream events to an agent over MCP. The proposed Cloudflare OS integration could use a Gatekeeper to control what a subscription reads and where it delivers events.' }
   };
 
   function diagramTabs(selector, initial, render) {

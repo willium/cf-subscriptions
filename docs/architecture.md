@@ -55,6 +55,6 @@ Stable IDs prevent duplicate records. Delivery is still at-least-once, so receiv
 - Cost per observation, model step, and delivered event.
 - Scale and isolation across customer accounts.
 - Detection and delivery targets under source or destination failures.
-- Native internal event integration (Cloudflare Queues Event Subscriptions, D1 change data capture, Basin Pipelines) and publisher-native push.
+- Native internal event integration (Cloudflare Queues Event Subscriptions, D1 change data capture, Basin Pipelines) and publisher-native push—specifically, when a rule should run in a Worker and a Durable Object versus on Arroyo.
 
 [Walkthrough](https://willium.github.io/cf-subscriptions/) · [Tests](../packages/cf-subscriptions/test) · [API reference](../packages/cf-subscriptions/README.md) · [Overview](../README.md)

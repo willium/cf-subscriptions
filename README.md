@@ -68,6 +68,15 @@ Cloudflare already has [Queues Event Subscriptions](https://developers.cloudflar
 
 The opportunity is not inventing pub/sub—it is **extending the event-driven cloud to include the rest of the internet**, making a publisher's information subscribable in the same way HTTP made it addressable.
 
+### Relation to Basin Pipelines (Arroyo)
+
+[Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) uses Arroyo. Arroyo is a stream-processing engine with SQL, time windows, joins, watermarks, and checkpoints. Open-source Arroyo can poll an HTTP endpoint and call a webhook, which covers a basic `poll → filter → deliver` loop.
+
+Subscriptions and Arroyo have different jobs:
+
+- **Subscriptions make sources observable.** They handle browser checks, web search, semantic filtering (Clef), typed extraction (Clairic), shared polling, publisher push, and an API for agents. Idle subscriptions cost nothing between events.
+- **Arroyo correlates events over time.** A rule on one event or a small keyed state runs in a Worker and a Durable Object. A rule that combines events across a time window or across sources—for example, *two pollsters publish a poll for the same race within 30 minutes*—could run on Arroyo.
+
 ## Why this belongs in Cloudflare
 
 ### A macro over existing infrastructure
@@ -99,7 +108,7 @@ A subscription has one lifecycle. The dashboard shows what it’s doing, and the
 | New Parquet file in R2 | Yes ([R2 event notifications](https://developers.cloudflare.com/r2/buckets/event-notifications/)) | Compose directly with Subscriptions |
 | Worker deployment or Workflow completes | Yes ([Queues Event Subscriptions](https://developers.cloudflare.com/queues/event-subscriptions/)) | Unified under the same subscription interface |
 | Row inserted/updated in D1 | No native CDC stream to queues | Expose committed database mutations as events |
-| Analytical / Basin retention | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) & [Basin SQL](https://developers.cloudflare.com/basin-sql/) | Retain all observations in Basin; invoke expensive computation only when material changes happen |
+| Analytical retention & windowed correlation | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) & [Basin SQL](https://developers.cloudflare.com/basin-sql/) | Store observations in Basin. Run time windows and cross-source joins on Arroyo while Subscriptions handles acquisition and extraction. |
 | External website, search, or portal changes | Requires custom monitoring | Managed programmable observation (built in this prototype) |
 
 ### Competitive landscape & differentiated bet
@@ -394,6 +403,7 @@ It also constrains the stream interface:
 | Stateless Effect operators | Process the current observation |
 | `Stream.scan`, `Stream.groupedWithin` | See only the current run's input; state does not survive |
 | `Subscription.scan`, `Subscription.changed`, `Subscription.count` | Keep state in the subscription Durable Object, by name and partition key |
+| Time windows, cross-source joins, late arrivals | Not supported in the Worker/DO runtime. These rules could run on [Basin Pipelines (Arroyo)](#relation-to-basin-pipelines-arroyo). |
 
 [Queues do not guarantee order](https://developers.cloudflare.com/queues/configuration/javascript-apis/#messagebatch).
 

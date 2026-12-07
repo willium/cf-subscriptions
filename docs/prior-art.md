@@ -14,6 +14,7 @@ Most of what Subscriptions does has been built before, in some cases twenty year
 | A feed for a page that has none | changedetection.io, Visualping, [RSSHub](https://docs.rsshub.app/), [Firecrawl Monitor](https://www.firecrawl.dev/monitor) | 2000s | Browser scripts and schema extraction as sources; otherwise the same idea. |
 | A standing search | Google Alerts, [Parallel Monitor](https://parallel.ai/products/monitor), [Exa Monitors](https://exa.ai/docs/websets/api/monitors/list-monitors) | 2003 | Nothing structural. |
 | Sources → operators → output | Yahoo Pipes, IFTTT, Zapier, Huginn, [Pipedream](https://pipedream.com/) | 2007 | Model steps as predicates and extractors; runs, traces, replay, and evaluation. |
+| Windowed stream processing and joins | Apache Flink, Arroyo, Materialize | 2010s | Subscriptions does not replace a stream engine. It acquires and extracts data upstream, and stops at keyed state. |
 | Signed delivery with retries | [Standard Webhooks](https://www.standardwebhooks.com), [EventBridge Pipes](https://aws.amazon.com/eventbridge/pipes/) | 2010s | Nothing. The prototype adopts Standard Webhooks. |
 | Waking an agent | [MCP Events](https://modelcontextprotocol.io/seps/3415-events-extension) | 2026 | Nothing. The prototype implements the extension. |
 
