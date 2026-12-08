@@ -376,7 +376,7 @@
   <h1 class="sr-only">Cloudflare Subscriptions</h1>
   <section class="sec">
     <h2 class="sec-title">What?</h2>
-    <p class="text">I'd like to make <a href="https://developers.cloudflare.com/queues/event-subscriptions/">Event Subscriptions</a> a first-class Cloudflare resource that can watch for changes anywhere on the web and act on rules you define.</p>
+    <p class="text">Cloudflare should make <a href="https://developers.cloudflare.com/queues/event-subscriptions/">Event Subscriptions</a> a first-class resource that can watch for changes anywhere on the web and act on rules you define.</p>
     <p class="text">The larger bet is that agents should be able to subscribe as readily as they read or write. Subscriptions would also give us a place to test how agents identify themselves and how publishers get paid for data.</p>
   </section>
 
@@ -1361,10 +1361,10 @@
 
   const ALL = ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq', 'g-store', 'g-sub', 'g-dest', 'g-strip'];
   const VIEWS = {
-    full: { focus: ALL, note: 'Events flow from sources on the left to destinations on the right. For the 100 agents above, one shared poll every five minutes would send 288 requests per day. With publisher push, no polling is needed.' },
+    full: { focus: ALL, note: 'Subscriptions turns source changes into events. Windowed joins could run downstream in Arroyo. For the 100 agents above, one shared poll every five minutes would send 288 requests per day. With publisher push, no polling is needed.' },
     sources: { focus: ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq'], note: 'Some sources push updates to Cloudflare. Cloudflare checks the others for changes or keeps a stream open.' },
     storage: { focus: ['g-store'], note: 'R2 stores source content and D1 indexes observations. Replay runs those observations through new rules.' },
-    subscriptions: { focus: ['g-sub'], note: 'Each subscription has its own rules. Simple rules run in a Worker and a Durable Object. Rules that combine events over time could run on Basin Pipelines (Arroyo). In policy-monitor, the event stops at the first rule.' },
+    subscriptions: { focus: ['g-sub'], note: 'Each subscription applies its rules in a Worker and a Durable Object. In the policy-monitor example, the event fails the first rule, so the later steps don’t run.' },
     destinations: { focus: ['g-dest', 'g-strip'], note: 'To reach systems outside Cloudflare, Subscriptions can send a signed HTTPS webhook or stream events to an agent over MCP. The proposed Cloudflare OS integration could use a Gatekeeper to control what a subscription reads and where it delivers events.' }
   };
 
