@@ -15,6 +15,8 @@ The prototype runs in one Worker. Durable Objects hold source and subscription s
 | Replay | Workflows | Results for retained observations; no delivery | [Replay](../packages/cf-subscriptions/src/runtime/replay.ts) |
 | Maintain | Cron Triggers | Registration, overdue work repair, stale source restarts, and retention cleanup | [Runtime](../packages/cf-subscriptions/src/runtime/runtime.ts) |
 
+The `/mcp` endpoint uses Streamable HTTP. Requests such as `events/poll` return JSON, while `events/stream` sends server-sent events from the same endpoint. [Cloudflare’s Streamable HTTP write-up](https://blog.cloudflare.com/streamable-http-mcp-servers-python/)
+
 ## Execution rules
 
 - **Shared sources:** identical sources share acquisition within one deployment—one poller at the shortest requested interval, or one open WebSocket connection.
