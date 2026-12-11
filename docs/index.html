@@ -376,14 +376,16 @@
   <h1 class="sr-only">Cloudflare Subscriptions</h1>
   <section class="sec">
     <h2 class="sec-title">What?</h2>
-    <p class="text">Cloudflare should make <a href="https://developers.cloudflare.com/queues/event-subscriptions/">Event Subscriptions</a> a first-class resource that can watch for changes anywhere on the web and act on rules you define.</p>
+    <p class="text">Cloudflare should extend <a href="https://developers.cloudflare.com/queues/event-subscriptions/">Event Subscriptions</a> beyond Cloudflare events. A subscription would watch for changes anywhere on the web and act on rules you define.</p>
+    <p class="text">Cloudflare already sends <a href="https://blog.cloudflare.com/cloudflare-openai-discovery-agentic-web/#making-discovery-easier">change signals</a> to web-scale crawlers. Subscriptions would give every agent the same option, from a large crawler to a developer’s harness. Each agent gets changes when they occur.</p>
     <p class="text">The larger bet is that agents should be able to subscribe as readily as they read or write. Subscriptions would also give us a place to test how agents identify themselves and how publishers get paid for data.</p>
   </section>
 
   <section class="sec">
     <h2 class="sec-title">Why?</h2>
-    <p class="text">Agent harnesses can run code, provision sandboxes, search the web, and coordinate with one another. They lack a standard way to react to changes outside the harness. In particular, there’s no built-in way to wake an agent when something changes between sessions. Creating a subscription should be as easy as provisioning a worker or a database.</p>
-    <p class="text">A common way to subscribe would also cut down on repeat crawls. Publishers could send changes directly, decide who gets them, and charge for access to the data.</p>
+    <p class="text">Agent harnesses can run code, provision sandboxes, search the web, and coordinate with one another. They lack a standard way to react to changes outside the harness, especially between sessions. Creating a subscription should be as easy as provisioning a Worker or a database.</p>
+    <p class="text">Crawlers and agents of every size fetch the same pages again and again to find out what changed. If change signals and subscriptions share one system, Cloudflare can act as the broker. Repeat crawls go down. Publishers can send changes directly, decide who gets them, and charge for access.</p>
+    <p class="text">A large crawler and a self-serve developer would pay on different terms. Both get the same thing: changes when they occur.</p>
     <figure class="quote-card">
       <figcaption>Steve Faulkner, Cloudflare</figcaption>
       <blockquote cite="https://x.com/southpolesteve/status/2128880882438295561"><p>Grokbot, every morning scan @poteto tweets for new prompts and run them for me on our code</p></blockquote>
@@ -393,10 +395,10 @@
 
   <section id="current-state" class="sec">
     <h2 class="sec-title">How It Works Today</h2>
-    <p class="text">An agent may watch hundreds of sources. Today, each source type needs a connection. Rules decide which changes wake the agent.</p>
+    <p class="text">Suppose two agents watch the same pricing page, one for any price change and the other only for price drops. With separate monitors, each monitor fetches the page and applies its own rules.</p>
     <figure class="figure" id="source-paths">
       <div class="svg-wrap">
-        <svg id="current-diagram" viewBox="12 96 1040 350" role="group" aria-label="Agents polling independently each fetch the same page, whether or not it has changed."></svg>
+        <svg id="current-diagram" viewBox="12 96 1040 350" role="group" aria-label="Two monitors fetch the same pricing page. The monitor shown wakes an agent only when the price drops."></svg>
       </div>
       <figcaption class="fig-caption">Orange labels mark the work the proposed service would take on.</figcaption>
     </figure>
@@ -447,7 +449,7 @@
         <div class="svg-wrap">
           <svg id="publisher-diagram" viewBox="12 62 1040 518" role="group" aria-label="How publishers decide who gets access and send updates to subscribers"></svg>
         </div>
-        <figcaption class="fig-caption">In a research pilot, Cloudflare sends page-change signals to help OpenAI’s crawler know when to revisit a page. <a href="https://blog.cloudflare.com/cloudflare-openai-discovery-agentic-web/#making-discovery-easier">Read about the pilot.</a></figcaption>
+        <figcaption class="fig-caption">The same access rules and push intake could serve agent subscriptions and crawler feeds.</figcaption>
       </figure>
     </div>
     <div id="system-views">
@@ -1195,16 +1197,16 @@
     targetConfig.querySelector('code').textContent = config;
   });
 
-  // The site that every agent polls.
+  // The page that the monitors poll independently.
   el('text', { class: 'col-lbl', x: 30, y: 122 }, gGap, 'Sources');
   const orig = box(gGap, 30, 132, 200, 210, 'card-err');
   icon(orig, 'browser', 14, 16, '#FEE2E2', '#B91C1C');
   el('text', { class: 't-h', x: 48, y: 28 }, orig, 'One site');
-  el('text', { class: 't-s', x: 48, y: 43 }, orig, 'acme.io');
+  el('text', { class: 't-s', x: 48, y: 43 }, orig, 'acme.example/pricing');
   el('path', { d: 'M14,60 H186', stroke: '#F5B7B7', 'stroke-width': 1 }, orig);
   el('text', { x: 14, y: 98, style: 'font-size:28px;font-weight:700;fill:#B91C1C;letter-spacing:-0.02em' }, orig, 'Same page');
-  el('text', { class: 't-s', x: 14, y: 116 }, orig, 'Each agent fetches it');
-  el('text', { class: 't-s', x: 14, y: 132 }, orig, 'on its own schedule');
+  el('text', { class: 't-s', x: 14, y: 116 }, orig, 'Each monitor fetches it');
+  el('text', { class: 't-s', x: 14, y: 132 }, orig, 'separately');
   el('path', { d: 'M14,144 H186', stroke: '#F5B7B7', 'stroke-width': 1 }, orig);
   ['Most requests find no change', 'The site cannot identify agents', 'The site cannot bill agents'].forEach((line, i) =>
     el('text', { class: 't-m', x: 14, y: 162 + i * 18, style: 'fill:#991B1B' }, orig, line));
@@ -1224,7 +1226,7 @@
   for (const d of [12, 6]) el('rect', { x: 288 + d, y: 118 + d, width: 542, height: 306, rx: 9, fill: '#F5F9FF', stroke: '#0051C3', 'stroke-opacity': 0.22, 'stroke-width': 1.25 }, gGap);
   el('rect', { class: 'zone-ul', x: 288, y: 118, width: 542, height: 306, rx: 9, style: 'fill:#F5F9FF' }, gGap);
   el('rect', { class: 'zpill-ul', x: 304, y: 107, width: 212, height: 22, rx: 4 }, gGap);
-  el('text', { class: 'ztxt-ul', x: 314, y: 121.5 }, gGap, '12 parts per monitoring stack');
+  el('text', { class: 'ztxt-ul', x: 314, y: 121.5 }, gGap, 'Price-drop monitor');
 
   const PARTS = [
     ['Schedule', 'A timer for each source', 'Durable Object alarms'],
@@ -1250,12 +1252,10 @@
   });
 
   el('path', { class: 'edge', d: 'M842,272 H872', 'marker-end': 'url(#a-slate)' }, gGap);
-  el('text', { class: 'col-lbl', x: 876, y: 236 }, gGap, 'The agent');
+  el('text', { class: 'col-lbl', x: 876, y: 236 }, gGap, 'Destination');
   const one = box(gGap, 876, 246, 154, 52, 'card');
-  el('text', { class: 't-h', x: 12, y: 22 }, one, 'One agent');
-  el('text', { class: 't-s', x: 12, y: 38 }, one, 'Needs all 12 parts to work');
-  el('text', { class: 't-s', x: 876, y: 322 }, gGap, 'Separate stacks');
-  el('text', { class: 't-s', x: 876, y: 337 }, gGap, 'repeat the same work.');
+  el('text', { class: 't-h', x: 12, y: 22 }, one, 'Agent');
+  el('text', { class: 't-s', x: 12, y: 38 }, one, 'Wakes on a price drop');
 
   // =========================================================================
   // HOW A PUBLISHER ADDS A SITE AS A SOURCE (PROPOSED)
@@ -1361,7 +1361,7 @@
 
   const ALL = ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq', 'g-store', 'g-sub', 'g-dest', 'g-strip'];
   const VIEWS = {
-    full: { focus: ALL, note: 'Subscriptions turns source changes into events. Windowed joins could run downstream in Arroyo. One shared poll can serve multiple agents watching the same public page. With publisher push, no polling is needed.' },
+    full: { focus: ALL, note: 'Subscriptions turns source changes into events. Windowed joins could run downstream in Arroyo. If two subscriptions watch the same public page, Cloudflare can fetch it once and apply their rules separately. With publisher push, no polling is needed.' },
     sources: { focus: ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq'], note: 'Some sources push updates to Cloudflare. Cloudflare checks the others for changes or keeps a stream open.' },
     storage: { focus: ['g-store'], note: 'R2 stores source content and D1 indexes observations. Replay runs those observations through new rules.' },
     subscriptions: { focus: ['g-sub'], note: 'Each subscription applies its rules in a Worker and a Durable Object. In the policy-monitor example, the event fails the first rule, so the later steps don’t run.' },
