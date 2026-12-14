@@ -60,7 +60,13 @@ Three facts about how push turned out:
 - **Hubs concentrated.** Most WebSub feeds point at Google's hub or Superfeedr.
 - **Subscribers kept polling.** A missed ping is silent, so careful subscribers poll as a fallback. Push reduced latency more than it reduced requests.
 
-Podping (2021) is the most recent case. Podcast apps were polling millions of feeds, and WebSub requires every subscriber to run a server to receive callbacks. The Podcast Index had hosting companies announce feed updates to a shared public ledger. It was adopted because a handful of hosts publish most podcasts, not because individual podcasters acted. That is the closest precedent for Cloudflare sitting in front of many origins.
+Podping (2021) shows how hosting companies can reduce polling. Podcast apps were polling millions of feeds, and WebSub requires every subscriber to run a server to receive callbacks. The Podcast Index had hosting companies announce feed updates to a shared public ledger. A few hosts publish most podcasts, so each host could add support for many publishers at once.
+
+### Braid-HTTP
+
+[Braid-HTTP](https://datatracker.ietf.org/doc/draft-toomim-httpbis-braid-http/) is an experimental proposal to keep copies of a resource in sync over HTTP. Michael Toomim submitted the [subscriptions draft](https://datatracker.ietf.org/doc/draft-toomim-httpbis-braid-subscriptions/) as an individual. The [IETF HTTP Working Group](https://datatracker.ietf.org/wg/httpbis/documents/) has not adopted it.
+
+Braid contributors built a [prototype](https://github.com/braid-org/cdn-polyfills) with a Cloudflare Worker and a Durable Object. Readers of the same public page share one stream from the publisher. The publisher's server must support Braid-HTTP. The `cf-subscriptions` prototype does not implement it.
 
 ## Shared polling: aggregators
 

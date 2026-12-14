@@ -473,7 +473,7 @@
         </div>
         <figcaption class="fig-caption">
           <span><span id="figNote"></span> <a id="os-announcement" href="https://blog.cloudflare.com/cloudflare-os/" hidden>Cloudflare OS announcement</a></span>
-          <span>Orange: push. Dashed gray: poll. Dashed cards: proposed. Dashed blue: proposed OS integration. Dotted orange: product in use. Violet: external delivery.</span>
+          <span>Orange: push. Solid gray: stream. Dashed gray: poll. Dashed cards: proposed. Dashed blue: proposed OS integration. Dotted orange: product in use. Violet: external delivery.</span>
         </figcaption>
       </figure>
     </div>
@@ -934,7 +934,7 @@
 
   const CARD_GUTTER = 16;
   const SOURCE_CARD_HEIGHT = 42;
-  const SOURCE_CARD_STEP = SOURCE_CARD_HEIGHT + 10;
+  const SOURCE_CARD_GAP = 6;
   const acquire = { y: 198, h: 167 };
   const storage = { y: 387, h: 108 };
   const replayY = storage.y + storage.h + 18;
@@ -942,19 +942,20 @@
   // Column 1: sources, in three groups. Each group joins one line into the card that takes it in.
   const GREY = { bg: '#F1F5F9', col: '#334155' }, ORANGE = { bg: '#FFF2E5', col: '#F6821F' }, BLUE = { bg: '#F0F6FF', col: '#0051C3' };
   const SOURCE_GROUPS = [
-    { g: gPubPro, label: 'Sources that push', y: 40, into: 100, x: 217, edge: 'edge-push', arrow: 'cf', cards: [
+    { g: gPubPro, label: 'Sources that push', y: 34, into: 100, x: 217, edge: 'edge-push', arrow: 'cf', cards: [
       { ic: 'cf',     ...ORANGE, t: 'Site on Cloudflare', s: 'Pushes each change', proposed: true },
       { ic: 'shield', bg: '#ECFDF5', col: '#0A7B53', t: 'Partner API', s: 'Pushes signed changes', proposed: true },
       { ic: 'mail',   ...ORANGE, t: 'Email', s: 'Cloudflare Email Routing' },
       { ic: 'bolt',   ...GREY,   t: 'Webhooks', s: 'Signed HTTP requests' }
     ] },
-    { g: gPubCf, label: 'Events from Cloudflare', y: 275, into: 150, x: 224, edge: 'edge-blue', arrow: 'blue', cards: [
+    { g: gPubCf, label: 'Events from Cloudflare', y: 253, into: 150, x: 224, edge: 'edge-blue', arrow: 'blue', cards: [
       { ic: 'queue',  ...ORANGE, t: 'Event Subscriptions', s: 'R2, Workers, Workflows', proposed: true },
       { ic: 'db',     ...BLUE,   t: 'D1 database', s: 'New and changed rows', proposed: true },
       { ic: 'chain',  ...BLUE,   t: 'Another subscription', s: 'Its events are the source', proposed: true }
     ] },
-    { g: gPubObs, label: 'Sources that Cloudflare reads', y: 458, into: acquire.y + 124, x: 245, edge: 'edge-poll', arrow: 'slate', cards: [
+    { g: gPubObs, label: 'Sources that Cloudflare reads', y: 424, into: acquire.y + 124, x: 245, edge: 'edge-poll', arrow: 'slate', cards: [
       { ic: 'mac',    ...GREY, t: 'WebSocket streams', s: 'Any server or computer', stream: true },
+      { ic: 'chain',  ...GREY, t: 'HTTP streams', s: 'Braid-HTTP (draft)', stream: true, proposed: true, href: 'https://datatracker.ietf.org/doc/draft-toomim-httpbis-braid-subscriptions/' },
       { ic: 'rss',    ...GREY, t: 'Feeds and sitemaps', s: 'RSS and Atom' },
       { ic: 'api',    ...GREY, t: 'APIs', s: 'JSON and other formats', example: ['posts on X', 'https://x.com/southpolesteve/status/2128880882438295561'] },
       { ic: 'web',    ...GREY, t: 'Searches and web pages', s: 'Web Search, Browser Run', compareMonitors: true }
@@ -962,16 +963,18 @@
   ];
   for (const grp of SOURCE_GROUPS) {
     el('text', { class: 'col-lbl', x: 16, y: grp.y }, grp.g, grp.label);
-    const joined = [];
+    const joined = [], streams = [];
     let y = grp.y + 10;
     grp.cards.forEach((p) => {
       const cy = y + SOURCE_CARD_HEIGHT / 2;
       const h = p.compareMonitors ? 76 : p.example ? 60 : SOURCE_CARD_HEIGHT;
       const c = box(grp.g, 16, y, 194, h, p.proposed ? 'card-prop' : 'card');
-      y += h + SOURCE_CARD_STEP - SOURCE_CARD_HEIGHT;
+      y += h + SOURCE_CARD_GAP;
       icon(c, p.ic, 10, 9, p.bg, p.col);
       el('text', { class: 't-h', x: 42, y: 19 }, c, p.t);
-      el('text', { class: 't-s', x: 42, y: 33 }, c, p.s);
+      const detail = el('text', { class: 't-s', x: 42, y: 33 }, c);
+      if (p.href) el('a', { href: p.href, target: '_blank', rel: 'noopener', fill: 'var(--blue)', 'text-decoration': 'underline' }, detail, p.s);
+      else detail.textContent = p.s;
       if (p.example) {
         const note = el('text', { class: 't-s', x: 10, y: 52 }, c, 'For example, ');
         el('a', { href: p.example[1], target: '_blank', rel: 'noopener', fill: 'var(--blue)', 'text-decoration': 'underline' }, note, p.example[0]);
@@ -984,16 +987,19 @@
         el('tspan', {}, links, ' and ');
         el('a', { ...attrs, href: 'https://parallel.ai/products/monitor' }, links, 'Parallel Monitor');
       }
-      // A stream is a connection that Cloudflare keeps open, so it has its own solid line.
-      if (p.stream) el('path', { class: 'edge', d: `M210,${cy} H231 V${acquire.y + 96} H252`, 'marker-end': 'url(#a-slate)' }, grp.g);
-      else joined.push(cy);
+      (p.stream ? streams : joined).push(cy);
     });
-    const top = Math.min(grp.into, joined[0]), bottom = Math.max(grp.into, joined[joined.length - 1]);
-    el('path', {
-      class: grp.edge,
-      d: joined.map((cy) => `M210,${cy} H${grp.x}`).join(' ') + ` M${grp.x},${top} V${bottom} M${grp.x},${grp.into} H252`,
-      'marker-end': `url(#a-${grp.arrow})`
-    }, grp.g);
+    function connect(rows, x, into, edge) {
+      if (!rows.length) return;
+      const top = Math.min(into, rows[0]), bottom = Math.max(into, rows[rows.length - 1]);
+      el('path', {
+        class: edge,
+        d: rows.map((cy) => `M210,${cy} H${x}`).join(' ') + ` M${x},${top} V${bottom} M${x},${into} H252`,
+        'marker-end': `url(#a-${grp.arrow})`
+      }, grp.g);
+    }
+    connect(joined, grp.x, grp.into, grp.edge);
+    connect(streams, 231, acquire.y + 96, 'edge');
   }
 
   // Column 2: Edge Ingest, Shared Acquire, R2+D1, Replay
@@ -1008,7 +1014,7 @@
 
   const acq = box(gAcq, 256, acquire.y, 206, acquire.h, 'card-cf');
   icon(acq, 'cube', 11, 14, '#FFF2E5', '#C44D00');
-  el('text', { class: 't-h', x: 43, y: 26 }, acq, 'Shared polling');
+  el('text', { class: 't-h', x: 43, y: 26 }, acq, 'Polling and streams');
   el('text', { class: 't-s', x: 43, y: 41 }, acq, '1 Durable Object per source');
   el('path', { d: 'M12,56 H194', stroke: '#F3D8BE', 'stroke-width': 1 }, acq);
   el('text', { class: 't-s', x: 12, y: 74 }, acq, 'Keeps the stream connected');
@@ -1381,7 +1387,7 @@
   const ALL = ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq', 'g-store', 'g-sub', 'g-dest', 'g-strip'];
   const VIEWS = {
     full: { focus: ALL, note: 'Subscriptions turns source changes into events. Windowed joins could run downstream in Arroyo. If two subscriptions watch the same public page, Cloudflare can fetch it once and apply their rules separately. With publisher push, no polling is needed.' },
-    sources: { focus: ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq'], note: 'Some sources push updates to Cloudflare. Cloudflare checks the others for changes or keeps a stream open.' },
+    sources: { focus: ['g-pub-pro', 'g-pub-cf', 'g-pub-obs', 'g-gw', 'g-acq'], note: 'Cloudflare could check the advisory page for both agents. If the publisher streams updates, Cloudflare could stop polling. Each agent keeps its own rules.' },
     storage: { focus: ['g-store'], note: 'R2 stores source content and D1 indexes observations. Replay runs those observations through new rules.' },
     subscriptions: { focus: ['g-sub'], note: 'Each subscription applies its rules in a Worker and a Durable Object. In the policy-monitor example, the event fails the first rule, so the later steps don’t run.' },
     destinations: { focus: ['g-dest', 'g-strip'], note: 'To reach systems outside Cloudflare, Subscriptions can send a signed HTTPS webhook or stream events to an agent over MCP. The proposed Cloudflare OS integration could use a Gatekeeper to control what a subscription reads and where it delivers events.' }

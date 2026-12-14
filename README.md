@@ -121,7 +121,14 @@ Managed web monitoring already exists (e.g., [Firecrawl Monitor](https://www.fir
 
 ### Shared observation and publisher-native subscriptions
 
-Today, 100 subscribers independently polling a public page every 5 minutes send **28,800 requests/day**; shared Cloudflare observation reduces that to **288 requests/day** (99.0% fewer requests in the idealized public-content case). Going further, Cloudflare has precedent in [Crawler Hints](https://developers.cloudflare.com/cache/how-to/crawler-hints/)—extending publisher change signals beyond search engines to authorized applications.
+Suppose 100 subscribers check the same public page every five minutes. Each gets the same content.
+
+- If each subscriber checks the page separately, the publisher receives **28,800 requests a day**.
+- If Cloudflare checks once every five minutes for all 100 subscribers, the publisher receives **288 requests a day**.
+
+Cloudflare already uses [Crawler Hints](https://developers.cloudflare.com/cache/advanced-configuration/crawler-hints/) to tell search engines when a page has likely changed.
+
+If a publisher sends updates directly, Cloudflare could stop polling. Subscribers would keep their rules and destinations. The experimental [Braid-HTTP proposal](docs/prior-art.md#braid-http) describes one way to share an update stream.
 
 | Proposed property | Building blocks | What remains to establish |
 |---|---|---|
